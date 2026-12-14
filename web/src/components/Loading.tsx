@@ -1,3 +1,4 @@
+import { APP_NAME } from '@lyftr/shared'
 export default function Loading() {
   return (
     <div className="fixed inset-0 flex items-center justify-center bg-surface-base">
@@ -85,7 +86,7 @@ export default function Loading() {
         {/* Label */}
         <div className="text-center">
           <div className="font-display font-extrabold text-xl text-tx-primary tracking-tight">
-            lyftr
+            {APP_NAME}
           </div>
           <div className="text-xs font-semibold text-tx-muted uppercase tracking-widest mt-2">
             Loading

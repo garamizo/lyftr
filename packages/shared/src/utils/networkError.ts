@@ -110,7 +110,7 @@ export const networkFailureMessage = (err: any, detail: MessageDetail = 'brief')
     // action — it affects every app that trusts the user store, not just Lyftr — so it is
     // offered as the fallback it is, not as the headline fix.
     case 'certificate-untrusted':
-      return "The server's certificate isn't trusted by this device. Best fix: give the server a real certificate — a reverse proxy can issue one for a LAN-only hostname with no ports open. Or install your own CA under Settings → Security → Encryption & credentials, which trusts it for every app on the device, not just Lyftr."
+      return "The server's certificate isn't trusted by this device. Best fix: give the server a real certificate — a reverse proxy can issue one for a LAN-only hostname with no ports open. Or install your own CA under Settings → Security → Encryption & credentials, which makes every app on the device trust it."
     case 'hostname-mismatch':
       return "The server's certificate doesn't cover this address. Reissue it with this hostname or IP listed in the certificate's Subject Alternative Name (SAN)."
     case 'timeout':

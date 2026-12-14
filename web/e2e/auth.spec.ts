@@ -48,7 +48,7 @@ test('server settings tests and connects to the default (reverse proxy)', async 
   await page.goto('/login')
   await page.getByRole('button', { name: /server settings/i }).click()
   await page.getByRole('button', { name: /test & save/i }).click()
-  await expect(page.getByText(/connected · lyftr/i)).toBeVisible()
+  await expect(page.getByText(/connected · Ritmo/i)).toBeVisible()
 })
 
 test('server settings Save stays enabled when the field equals the current server (regression #18)', async ({ page }) => {

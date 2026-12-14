@@ -61,7 +61,7 @@ export const apiErrorMessage = (err: any, fallback: string, detail: MessageDetai
     // what reads as an app bug.
     const body = err.response.data
     if (typeof body === 'string' && /^\s*<(!doctype|html)/i.test(body)) {
-      return 'That address returned a web page, not the Lyftr API. Check Server settings.'
+      return 'That address returned a web page. Check the API address in Server settings.'
     }
     if (status >= 500) return 'Server error. Please try again shortly.'
     return fallback
@@ -78,7 +78,7 @@ export const testServerConnection = async (
     const res = await axios.get<{ data: ServerInfo }>(`${apiUrl(base)}/info`, { timeout: 8000 })
     const info = res.data?.data
     if (!info?.name) {
-      return { ok: false, message: "That responded, but it doesn't look like a Lyftr server." }
+      return { ok: false, message: "The server responded without the expected app information." }
     }
     return { ok: true, info }
   } catch (err) {

@@ -15,6 +15,7 @@ import { AlertCircle, AlertTriangle, Mail, Lock, Eye, EyeOff, Server, ChevronDow
 import { useServerStore } from '../lib/lyftr'
 import { useTheme } from '../theme/useTheme'
 import {
+  serverDisplayName,
   testServerConnection,
   normalizeServerUrl,
   isInsecureServerUrl,
@@ -248,7 +249,7 @@ export function ServerRow() {
     setOk(result.ok)
     setMsg(
       result.ok
-        ? `Connected to ${result.info.name} v${result.info.version}`
+        ? `Connected to ${serverDisplayName(result.info.name)} v${result.info.version}`
         : `Saved — ${result.message}`,
     )
     setTesting(false)

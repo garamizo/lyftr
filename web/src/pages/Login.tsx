@@ -4,7 +4,7 @@ import { AlertCircle, Zap, Dumbbell, Apple, TrendingUp, LogIn } from 'lucide-rea
 import { useAuthStore } from '../stores/auth'
 import { apiErrorMessage } from '../services/api'
 import { useServerInfo } from '../hooks/useServerInfo'
-import { formatVersion, registrationOpen, demoMode } from '@lyftr/shared'
+import { APP_NAME, formatVersion, registrationOpen, demoMode } from '@lyftr/shared'
 import Logo from '../components/Logo'
 import ServerSettings from '../components/ServerSettings'
 import PasswordField from '../components/ui/PasswordField'
@@ -69,15 +69,15 @@ export default function Login() {
         {/* Headline and features */}
         <div className="relative space-y-8">
           <h1 className="font-display font-bold text-5xl leading-tight tracking-tight">
-            Log. Lift.
+            Find your
             <br />
             <span className="bg-gradient-to-r from-brand-500 to-violet-500 bg-clip-text text-transparent">
-              Progress.
+              rhythm.
             </span>
           </h1>
 
           <p className="text-tx-secondary text-base leading-relaxed max-w-sm">
-            Your self-hosted fitness tracker. Track workouts, log food, monitor weight — all under your control, running on your own server.
+            Keep your workouts, meals, and weight history together on your own server.
           </p>
 
           {/* Features */}
@@ -97,7 +97,7 @@ export default function Login() {
 
         {/* Footer */}
         <div className="relative text-tx-muted text-xs">
-          © lyftr{serverInfo?.version ? ` · ${formatVersion(serverInfo.version)}` : ''}
+          © {APP_NAME}{serverInfo?.version ? ` · ${formatVersion(serverInfo.version)}` : ''}
         </div>
       </div>
 
@@ -115,7 +115,7 @@ export default function Login() {
               Welcome back
             </h2>
             <p className="text-tx-muted text-sm mt-2">
-              Sign in to continue training.
+              Sign in to your daily log.
             </p>
           </div>
 

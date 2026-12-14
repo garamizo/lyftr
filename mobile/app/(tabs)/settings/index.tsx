@@ -21,6 +21,7 @@ import {
 import { useAsyncAction,
   memberSince,
   normalizeServerUrl,
+  serverDisplayName,
   testServerConnection,
   isInsecureServerUrl,
   INSECURE_SERVER_WARNING,
@@ -148,7 +149,7 @@ export default function SettingsScreen() {
     // Warn-but-save: the choice is authoritative right away; the probe is advisory.
     await setServerUrl(base)
     const result = await testServerConnection(base)
-    setServerMsg(result.ok ? `Connected · ${result.info.name} v${result.info.version}` : `Saved — ${result.message}`)
+    setServerMsg(result.ok ? `Connected · ${serverDisplayName(result.info.name)} v${result.info.version}` : `Saved — ${result.message}`)
     setTesting(false)
   }
 

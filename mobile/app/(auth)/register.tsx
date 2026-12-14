@@ -63,7 +63,7 @@ export default function Register() {
             marginTop: 8,
           }}
         >
-          The owner of this Lyftr instance has turned off new signups. If you should have an
+          The server owner has turned off new signups. If you should have an
           account here, ask them to create one for you.
         </Text>
         <Footer>
@@ -76,7 +76,7 @@ export default function Register() {
   }
 
   return (
-    <AuthScaffold heading="Create account" subtitle="Start your training log.">
+    <AuthScaffold heading="Create account" subtitle="Start your daily log.">
       <ServerRow />
       <IconInput
         label="Email"

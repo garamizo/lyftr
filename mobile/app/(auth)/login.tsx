@@ -47,7 +47,7 @@ export default function Login() {
   const shownError = localError || error
 
   return (
-    <AuthScaffold heading="Welcome back" subtitle="Sign in to continue training.">
+    <AuthScaffold heading="Welcome back" subtitle="Sign in to your daily log.">
       <ServerRow />
       <IconInput
         label="Email"

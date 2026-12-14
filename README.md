@@ -1,6 +1,9 @@
-<p align="center">
-  <img src="docs/banner.png" alt="Lyftr — self-hosted workout tracking" width="100%" />
-</p>
+# Ritmo
+
+Ritmo is a fork of [Lyftr](https://github.com/Cawlumm/lyftr). The web and mobile
+apps use the Ritmo name. Existing app IDs, deep links, saved sessions and
+the SQLite file (`lyftr.db`) stay compatible. The demo, release downloads,
+Docker images and hosted docs below belong to the upstream Lyftr project.
 
 <p align="center">
   <b>Self-hosted, mobile-first workout &amp; nutrition tracker.</b><br />
@@ -29,7 +32,7 @@
 
 ---
 
-## What is Lyftr?
+## What is Ritmo?
 
 A workout tracker you fully own. Log workouts, build reusable programs, run a guided gym session with
 a rest timer, and track nutrition and bodyweight — all self-hosted and lightweight, with your data in

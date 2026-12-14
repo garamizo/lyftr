@@ -1,3 +1,4 @@
+import { serverDisplayName } from '@lyftr/shared'
 import { useState } from 'react'
 import { ChevronDown, Server, CheckCircle2, AlertTriangle, Loader } from 'lucide-react'
 import {
@@ -59,7 +60,7 @@ export default function ServerSettings() {
     const result = await testServerConnection(normalized)
     setStatus(
       result.ok
-        ? { kind: 'ok', message: `Connected · ${result.info.name} ${result.info.version}` }
+        ? { kind: 'ok', message: `Connected · ${serverDisplayName(result.info.name)} ${result.info.version}` }
         : { kind: 'warn', message: `Saved — ${result.message}` },
     )
   }
@@ -104,7 +105,7 @@ export default function ServerSettings() {
           />
 
           <p className="text-[11px] leading-relaxed text-tx-muted">
-            Full URL, e.g. <span className="font-mono text-tx-secondary">https://lyftr.example.com</span>
+            Full URL, e.g. <span className="font-mono text-tx-secondary">https://ritmo.example.com</span>
           </p>
 
           {blocked && (

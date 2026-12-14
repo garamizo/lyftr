@@ -2,6 +2,7 @@
 // Contains: domain types, the storage-injected API client, Zustand store factories,
 // and pure utilities. NO UI and NO platform APIs (storage is injected).
 
+export * from './brand/name'
 export * from './types'
 // Also grouped under a `types` namespace. Mobile imports domain types by name; web
 // reads them as `types.Workout` at ~28 call sites. Both spellings resolve to the same

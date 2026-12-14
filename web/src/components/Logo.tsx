@@ -1,3 +1,4 @@
+import { APP_NAME } from '@lyftr/shared'
 import BarbellSVG from './BarbellSVG'
 
 const sizeMap = {
@@ -21,7 +22,7 @@ export default function Logo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
         fontSize: `${s.fontSize}px`,
         letterSpacing: '-0.02em',
       }}>
-        lyftr
+        {APP_NAME}
       </span>
     </div>
   );

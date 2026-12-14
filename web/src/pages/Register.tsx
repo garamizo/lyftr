@@ -4,7 +4,7 @@ import { AlertCircle, Dumbbell, Apple, TrendingUp, UserPlus, Lock } from 'lucide
 import { useAuthStore } from '../stores/auth'
 import { apiErrorMessage } from '../services/api'
 import { useServerInfo } from '../hooks/useServerInfo'
-import { formatVersion, registrationOpen, lengthRuleLabel, matchRuleLabel, newPasswordRules } from '@lyftr/shared'
+import { APP_NAME, formatVersion, registrationOpen, lengthRuleLabel, matchRuleLabel, newPasswordRules } from '@lyftr/shared'
 import Logo from '../components/Logo'
 import ServerSettings from '../components/ServerSettings'
 import PasswordField, { Rule } from '../components/ui/PasswordField'
@@ -64,15 +64,15 @@ export default function Register() {
         {/* Headline and features */}
         <div className="relative space-y-8">
           <h1 className="font-display font-bold text-5xl leading-tight tracking-tight">
-            Log. Lift.
+            Find your
             <br />
             <span className="bg-gradient-to-r from-brand-500 to-violet-500 bg-clip-text text-transparent">
-              Progress.
+              rhythm.
             </span>
           </h1>
 
           <p className="text-tx-secondary text-base leading-relaxed max-w-sm">
-            Your self-hosted fitness tracker. Track workouts, log food, monitor weight — all under your control, running on your own server.
+            Keep your workouts, meals, and weight history together on your own server.
           </p>
 
           {/* Features */}
@@ -92,7 +92,7 @@ export default function Register() {
 
         {/* Footer */}
         <div className="relative text-tx-muted text-xs">
-          © lyftr{serverInfo?.version ? ` · ${formatVersion(serverInfo.version)}` : ''}
+          © {APP_NAME}{serverInfo?.version ? ` · ${formatVersion(serverInfo.version)}` : ''}
         </div>
       </div>
 
@@ -111,7 +111,7 @@ export default function Register() {
             </h2>
             <p className="text-tx-muted text-sm mt-2">
               {isOpen
-                ? 'Start tracking your fitness today.'
+                ? 'Start your daily log.'
                 : 'This server is not accepting new accounts.'}
             </p>
           </div>
@@ -127,7 +127,7 @@ export default function Register() {
               <div className="flex gap-3 rounded-xl border border-surface-border bg-surface-raised p-4">
                 <Lock className="w-4 h-4 mt-0.5 flex-shrink-0 text-tx-muted" />
                 <p className="text-sm text-tx-secondary leading-relaxed">
-                  The owner of this Lyftr instance has turned off new signups. If you should
+                  The server owner has turned off new signups. If you should
                   have an account here, ask them to create one for you.
                 </p>
               </div>
