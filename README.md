@@ -5,6 +5,30 @@ apps use the Ritmo name. Existing app IDs, deep links, saved sessions and
 the SQLite file (`lyftr.db`) stay compatible. The demo, release downloads,
 Docker images and hosted docs below belong to the upstream Lyftr project.
 
+## Household meal planning
+
+Open **Food → Meal planner**. The web app can create a weekly menu, show
+recipes, inventory and cooking history, and manage household access. Both
+clients display meals, let you check off shopping and prep tasks and let
+you log one serving to your private diary when nutrition is known. Check
+your diary before logging again after a reload. The plugin can manage all
+four record types, including shopping and prep inside the weekly plan.
+
+Everyone starts with a personal plan. Under **Household**, generate a
+single-use invitation for another registered user. It expires in 15 minutes.
+Joining selects the owner's shared records, retains the guest's own plan and
+revokes the guest's old plugin keys. Leaving restores their personal plan.
+Disconnecting as owner removes guests and revokes keys and invitations.
+Deleting the owner's account also deletes its shared meal records.
+
+A key issued under **Household** can access only the owner's meal records
+at `/api/v1/meal-agent`. Use HTTPS or a loopback connection. For local
+provisioning the operator can run `./lyftr-api meal-key OWNER_ID writer`
+inside the backend container and capture stdout privately. Issuing another
+key of the same scope invalidates the previous one. Session routes live
+under `/api/v1/planning`. Record writes use `PUT` with a full `body` and
+`expected_revision`. Revision zero creates only. Reload on HTTP 409.
+
 <p align="center">
   <b>Self-hosted, mobile-first workout &amp; nutrition tracker.</b><br />
   Free, open source, and yours to run — own your data.

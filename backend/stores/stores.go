@@ -12,6 +12,7 @@ type Stores struct {
 	ActiveSession *ActiveSessionStore
 	Weight        *WeightStore
 	Food          *FoodStore
+	Meals         *MealStore
 	User          *UserStore
 	Exercise      *ExerciseStore
 	Workout       *WorkoutStore
@@ -24,6 +25,7 @@ func New(db *sql.DB) *Stores {
 		ActiveSession: NewActiveSessionStore(db),
 		Weight:        NewWeightStore(db),
 		Food:          NewFoodStore(db),
+		Meals:         &MealStore{db},
 		User:          NewUserStore(db),
 		Exercise:      NewExerciseStore(db),
 		Workout:       NewWorkoutStore(db),

@@ -50,6 +50,7 @@ func warnIfUnclaimed() {
 // server as usual.
 var subcommands = map[string]func(args []string) int{
 	"reset-password": runResetPassword,
+	"meal-key":       runMealKey,
 }
 
 // dispatchSubcommand runs a subcommand and reports its exit code, or -1 to carry on and

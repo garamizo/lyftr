@@ -260,6 +260,7 @@ export default function Food() {
         }
       />
 
+      <button className="btn-secondary btn-md w-full" onClick={() => navigate('/food/plan')}><CalendarDays className="w-4 h-4" /> Meal planner</button>
       {(error || favorites.error) && (
         <div className="alert-error">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />

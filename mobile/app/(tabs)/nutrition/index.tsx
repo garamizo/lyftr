@@ -329,6 +329,11 @@ export default function Nutrition() {
 
               {/* Diary (per-day log) vs Trends (multi-day chart) */}
               <SegmentedControl options={VIEW_OPTIONS} value={view} onChange={setView} />
+              <Pressable accessibilityRole="button" onPress={() => router.push('/nutrition/plan')}
+                className="flex-row gap-2 items-center justify-center rounded-xl bg-surface-muted py-3">
+                <CalendarDays size={18} color={colors.txPrimary} />
+                <AppText variant="bodySemibold">Meal planner</AppText>
+              </Pressable>
 
               {isDiary ? (
               <>

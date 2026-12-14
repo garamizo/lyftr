@@ -17,6 +17,7 @@ import EditWorkout from './pages/EditWorkout'
 import WorkoutDetail from './pages/WorkoutDetail'
 import ProgramDetail from './pages/ProgramDetail'
 import Food from './pages/Food'
+import Planner from './pages/Planner'
 import LogFood from './pages/LogFood'
 import Weight from './pages/Weight'
 import WeightDetail from './pages/WeightDetail'
@@ -63,6 +64,7 @@ function App() {
             <Route path="/exercises/:exerciseId" element={<ExerciseDetail />} />
             <Route path="/food" element={<Food />} />
             <Route path="/food/log" element={<LogFood />} />
+            <Route path="/food/plan" element={<Planner />} />
             <Route path="/weight" element={<Weight />} />
             <Route path="/weight/:id" element={<WeightDetail />} />
             <Route path="/settings" element={<Settings />} />

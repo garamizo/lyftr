@@ -15,6 +15,7 @@ export const {
   programAPI,
   weightAPI,
   foodAPI,
+  planningAPI,
   savedFoodsAPI,
 } = client
 

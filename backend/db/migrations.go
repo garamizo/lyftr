@@ -958,4 +958,31 @@ CREATE TABLE IF NOT EXISTS program_sets (
   target_reps         INTEGER NOT NULL DEFAULT 0,
   target_weight       REAL    NOT NULL DEFAULT 0
 );
+
+-- Each user owns a personal plan. Joining a household selects the owner's plan
+-- without transferring private logs or overwriting either person's own records.
+CREATE TABLE IF NOT EXISTS meal_members (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  CHECK (user_id <> owner_id)
+);
+CREATE INDEX IF NOT EXISTS meal_members_owner ON meal_members(owner_id);
+
+CREATE TABLE IF NOT EXISTS meal_credentials (
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL CHECK (purpose IN ('invite','reader','writer')),
+  digest BLOB NOT NULL UNIQUE,
+  expires INTEGER,
+  PRIMARY KEY (owner_id, purpose)
+);
+
+CREATE TABLE IF NOT EXISTS meal_records (
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('recipe','stock','cooking','week')),
+  key TEXT NOT NULL,
+  body TEXT NOT NULL CHECK (json_valid(body)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY(owner_id,kind,key)
+);
 `

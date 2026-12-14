@@ -1,3 +1,4 @@
+import { createPlanningAPI } from './planning'
 import axios, { AxiosInstance } from 'axios'
 import * as types from './types'
 import { StorageAdapter, STORAGE_KEYS } from './storage'
@@ -394,6 +395,7 @@ export function createClient(
     programAPI,
     weightAPI,
     foodAPI,
+    planningAPI: createPlanningAPI(api),
     savedFoodsAPI,
   }
 }

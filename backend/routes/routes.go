@@ -31,6 +31,11 @@ func Setup(r *gin.Engine, h *controllers.Handler) {
 		auth.POST("/refresh", h.RefreshToken)
 	}
 
+	// Meal-only client credentials never enter the account routes.
+	api.GET("/meal-agent/:kind", h.AuthenticateMealAgent)
+	api.GET("/meal-agent/:kind/:key", h.AuthenticateMealAgent)
+	api.PUT("/meal-agent/:kind/:key", h.AuthenticateMealAgent)
+
 	// Protected routes
 	protected := api.Group("/")
 	protected.Use(middleware.Auth())
@@ -41,6 +46,15 @@ func Setup(r *gin.Engine, h *controllers.Handler) {
 		protected.PUT("settings", h.UpdateSettings)
 		protected.PUT("me/password", h.ChangePassword)
 		protected.DELETE("me", h.DeleteAccount)
+
+		protected.GET("planning", h.Household)
+		protected.POST("planning/join", h.JoinHousehold)
+		protected.DELETE("planning", h.DisconnectHousehold)
+		protected.POST("planning/keys/:purpose", h.MealCredential)
+		protected.DELETE("planning/keys/:purpose", h.MealCredential)
+		protected.GET("planning/:owner/:kind", h.AccountMealRecord)
+		protected.GET("planning/:owner/:kind/:key", h.AccountMealRecord)
+		protected.PUT("planning/:owner/:kind/:key", h.AccountMealRecord)
 
 		// Workouts
 		protected.GET("workouts", h.ListWorkouts)

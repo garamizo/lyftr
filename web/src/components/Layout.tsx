@@ -211,7 +211,7 @@ export default function Layout() {
         <nav className="border-t border-surface-border bg-surface-base">
           <div className="max-w-6xl mx-auto flex">
             {NAV.map(({ path, label, icon: Icon }) => {
-              const active = pathname === path
+              const active = pathname === path || (path === '/food' && pathname === '/food/plan')
               return (
                 <Link key={path} to={path} className={`nav-item flex-1 ${active ? 'active' : ''}`}>
                   <Icon className="w-5 h-5" strokeWidth={active ? 2.5 : 1.75} />

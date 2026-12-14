@@ -51,3 +51,6 @@ design
 releases
 **/*.md
 !README.md
+
+.worktrees
+tmp
