@@ -3,24 +3,25 @@ import { Link } from 'react-router-dom'
 import { addDays, format } from 'date-fns'
 import { ChevronLeft, ChevronRight, Users, RefreshCw } from 'lucide-react'
 import {
+  PLANNER_TABS,
   dayToLocalDate,
   todayStr,
   useMealPlan,
   type Credential,
   type Pantry,
   type PlannedMeal,
+  type PlannerTab,
 } from '@lyftr/shared'
 import { planningAPI as api, foodAPI } from '../services/api'
 import PageHeader from '../components/ui/PageHeader'
 
 type PlannerState = ReturnType<typeof useMealPlan>
 const display = (day: string) => format(dayToLocalDate(day), 'EEE, MMM d')
-const tabs = ['Menu', 'Shopping', 'Prep', 'Kitchen', 'Household'] as const
 
 export default function Planner() {
   const state = useMealPlan({ planningAPI: api, foodAPI })
   const { plan, monday, move, busy, record, error, reload, toggle } = state
-  const [tab, setTab] = useState<(typeof tabs)[number]>('Menu')
+  const [tab, setTab] = useState<PlannerTab>('Menu')
   const first = dayToLocalDate(monday)
   const days = Array.from({ length: 7 }, (_, i) => format(addDays(first, i), 'yyyy-MM-dd'))
   return (
@@ -49,7 +50,7 @@ export default function Planner() {
         </button>
       </div>
       <nav className="flex gap-1 flex-wrap" aria-label="Meal planner sections">
-        {tabs.map((t) => (
+        {PLANNER_TABS.map((t) => (
           <button
             key={t}
             aria-pressed={tab === t}

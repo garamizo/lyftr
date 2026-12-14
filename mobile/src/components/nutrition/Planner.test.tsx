@@ -41,6 +41,41 @@ it('keeps shopping, prep, kitchen and household available before a week exists',
   expect(api.save).not.toHaveBeenCalled()
 })
 
+it('shows only the selected desktop planner section for a saved week', async () => {
+  jest.mocked(api.week).mockResolvedValue({
+    revision: 4,
+    body: {
+      monday, cook: 'Lee', notes: '',
+      meals: [{ day: monday, dish: 'Soup', slot: 'lunch', source: 'cook', diners: ['Lee'] }],
+      shopping: [{ name: 'Kale', quantity: 1, unit: 'bag', trip: monday, section: 'Produce', purchased: true }],
+      prep: [{ day: monday, task: 'Rinse kale', time: '10:00', done: false }],
+    },
+  })
+  render(<MealPlan />)
+  await screen.findByText('Soup')
+  expect(screen.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel))
+    .toEqual(['Menu', 'Shopping', 'Prep', 'Kitchen', 'Household'])
+  expect(screen.getByRole('tab', { selected: true, name: 'Menu' })).toBeTruthy()
+  expect(screen.queryByText('Shopping list')).toBeNull()
+  expect(screen.queryByText('Prep schedule')).toBeNull()
+
+  fireEvent.press(screen.getByRole('tab', { name: 'Shopping' }))
+  expect(screen.getByRole('tab', { selected: true, name: 'Shopping' })).toBeTruthy()
+  expect(screen.getByRole('checkbox', { checked: true })).toBeTruthy()
+  expect(screen.queryByText('Soup')).toBeNull()
+  expect(screen.queryByText('Prep schedule')).toBeNull()
+
+  fireEvent.press(screen.getByRole('tab', { name: 'Prep' }))
+  expect(screen.getByText(/Rinse kale/)).toBeTruthy()
+  expect(screen.queryByText('Shopping list')).toBeNull()
+  fireEvent.press(screen.getByLabelText('Reload plan'))
+  await screen.findByText(/Rinse kale/)
+  expect(screen.getByRole('tab', { selected: true, name: 'Prep' })).toBeTruthy()
+  fireEvent.press(screen.getByRole('tab', { name: 'Menu' }))
+  expect(screen.getByText('Soup')).toBeTruthy()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
 it.each([false, true])('adds a meal using the loaded revision, existing week = %s', async (existing) => {
   const week: Plan = {
     monday, cook: 'Lee', notes: 'Keep', meals: [

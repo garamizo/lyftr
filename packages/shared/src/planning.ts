@@ -2,6 +2,9 @@ import type { AxiosInstance } from 'axios'
 import { addDays, format, startOfWeek } from 'date-fns'
 import { dayToInstant, dayToLocalDate } from './utils/dateUtils'
 
+export const PLANNER_TABS = ['Menu', 'Shopping', 'Prep', 'Kitchen', 'Household'] as const
+export type PlannerTab = (typeof PLANNER_TABS)[number]
+
 export type Household = { owner_id: number; is_owner: boolean; guests: number }
 export type PlannedMeal = {
   day: string

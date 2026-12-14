@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ScrollView, View, Pressable } from 'react-native'
 import { router } from 'expo-router'
 import { addDays, format } from 'date-fns'
-import { ChevronLeft, ChevronRight, ListChecks, ShoppingBasket, Utensils } from 'lucide-react-native'
-import { dayToLocalDate, useMealPlan } from '@lyftr/shared'
+import { ChevronLeft, ChevronRight, ListChecks, RefreshCw, ShoppingBasket, Utensils } from 'lucide-react-native'
+import { PLANNER_TABS, dayToLocalDate, useMealPlan, type PlannerTab } from '@lyftr/shared'
 import { Alert, AppText, Button, Card, EmptyState, IconButton, PageHeader, Screen } from '../../../src/components/ui'
 import { client } from '../../../src/lib/lyftr'
 import { PlannerChoices } from '../../../src/components/nutrition/PlannerChoices'
@@ -11,34 +11,47 @@ import { PlannerKitchen } from '../../../src/components/nutrition/PlannerKitchen
 import { PlannerHousehold } from '../../../src/components/nutrition/PlannerHousehold'
 import { PlannerMealForm } from '../../../src/components/nutrition/PlannerMealForm'
 
-const sections = ['Menu', 'Shopping', 'Prep', 'Kitchen', 'Household'] as const
 const display = (day: string) => format(dayToLocalDate(day), 'EEE, MMM d')
 
 export default function MealPlan() {
-  const [section, setSection] = useState<typeof sections[number]>('Menu')
+  const scroll = useRef<ScrollView>(null)
+  const [section, setSection] = useState<PlannerTab>('Menu')
   const state = useMealPlan(client)
   const { home, plan, monday, busy, error, record, move, reload, toggle, log, wasLogged } = state
   const start = dayToLocalDate(monday)
   const days = Array.from({ length: 7 }, (_, i) => format(addDays(start, i), 'yyyy-MM-dd'))
-  const weekly = section !== 'Kitchen' && section !== 'Household'
+  function switchSection(next: PlannerTab) {
+    setSection(next)
+    scroll.current?.scrollTo({ y: 0, animated: false })
+  }
+
   return (
     <Screen>
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 pt-4 pb-12">
+      <ScrollView
+        ref={scroll}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-4 pt-4 pb-12"
+        stickyHeaderIndices={[2]}
+      >
         <PageHeader
           title="Meal planner"
-          subtitle={weekly && plan ? `Cook · ${plan.cook}` : 'Household menu'}
-          action={<Button title="Diary" variant="ghost" onPress={() => router.back()} />}
+          subtitle={plan ? `Cooking this week · ${plan.cook}` : 'Household menu'}
+          action={
+            <View className="flex-row items-center">
+              <Button title="Diary" variant="ghost" onPress={() => router.back()} />
+              <IconButton label="Reload plan" icon={RefreshCw} variant="secondary" size="md" disabled={busy} onPress={reload} />
+            </View>
+          }
         />
-        <PlannerChoices options={sections} value={section} onChange={setSection} disabled={busy} />
-        {weekly && (
-          <View className="flex-row justify-between items-center">
-            <IconButton label="Previous week" icon={ChevronLeft} disabled={busy} onPress={() => move(-1)} />
-            <AppText variant="subheading" className="flex-1 text-center">
-              {format(start, 'MMM d')} – {format(addDays(start, 6), 'MMM d, yyyy')}
-            </AppText>
-            <IconButton label="Next week" icon={ChevronRight} disabled={busy} onPress={() => move(1)} />
-          </View>
-        )}
+        <View className="flex-row items-center rounded-xl border border-surface-border bg-surface-raised p-1">
+          <IconButton label="Previous week" icon={ChevronLeft} size="md" disabled={busy} onPress={() => move(-1)} />
+          <AppText variant="subheading" className="flex-1 text-center">
+            {format(start, 'MMM d')} – {format(addDays(start, 6), 'MMM d, yyyy')}
+          </AppText>
+          <IconButton label="Next week" icon={ChevronRight} size="md" disabled={busy} onPress={() => move(1)} />
+        </View>
+        <PlannerChoices tabs options={PLANNER_TABS} value={section} onChange={switchSection} disabled={busy} />
         {error ? <Alert variant="error">{error}</Alert> : null}
         {!record && !error && <AppText>Loading plan…</AppText>}
         {home && section === 'Kitchen' && <PlannerKitchen key={home.owner_id} owner={home.owner_id} />}
@@ -125,7 +138,6 @@ export default function MealPlan() {
             ))}
           </Card>
         )}
-        <Button title="Reload plan" variant="secondary" disabled={busy} onPress={reload} />
       </ScrollView>
     </Screen>
   )
