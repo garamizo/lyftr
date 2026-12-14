@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Users, RefreshCw } from 'lucide-react'
 import {
   PLANNER_TABS,
   dayToLocalDate,
+  groupShoppingList,
   todayStr,
   useMealPlan,
   type Credential,
@@ -117,31 +118,37 @@ export default function Planner() {
         </>
       )}
       {record && tab === 'Shopping' && (
-        <section className="card p-4">
-          <h2 className="font-display font-bold">Shopping list</h2>
+        <>
           {!plan?.shopping.length && (
-            <p className="text-tx-secondary text-sm mt-2">No shopping planned this week.</p>
+            <p className="card p-4 text-tx-secondary text-sm">No shopping planned this week.</p>
           )}
-          {plan?.shopping.map((p, i) => (
-            <label key={i} className="flex gap-3 items-center py-3">
-              <input
-                type="checkbox"
-                className="h-5 w-5"
-                checked={p.purchased}
-                disabled={busy}
-                onChange={() => toggle('shopping', i)}
-              />
-              <span>
-                <span className="block text-xs text-tx-secondary">
-                  {display(p.trip)} · {p.section}
-                </span>
-                <span className={p.purchased ? 'line-through' : ''}>
-                  {p.name} · {p.quantity} {p.unit}
-                </span>
-              </span>
-            </label>
+          {groupShoppingList(plan?.shopping ?? []).map(({ trip, purchased, total, departments }) => (
+            <section key={trip} className="card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-bold">{display(trip)}</h2>
+                <span className="text-sm text-tx-secondary">{purchased} of {total} bought</span>
+              </div>
+              {departments.map(({ section, items }) => (
+                <div key={section} className="border-t border-surface-border pt-3">
+                  <h3 className="text-xs uppercase tracking-wider font-bold text-tx-secondary">{section}</h3>
+                  {items.map(({ item, index }) => (
+                    <label key={index} className="flex cursor-pointer gap-3 items-center py-3">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5 shrink-0"
+                        checked={item.purchased}
+                        disabled={busy}
+                        onChange={() => toggle('shopping', index)}
+                      />
+                      <span className={item.purchased ? 'line-through' : ''}>{item.name}</span>
+                      <span className="ml-auto text-right text-tx-secondary">{item.quantity} {item.unit}</span>
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </section>
           ))}
-        </section>
+        </>
       )}
       {record && tab === 'Prep' && (
         <section className="card p-4">

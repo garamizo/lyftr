@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { ScrollView, View, Pressable } from 'react-native'
 import { router } from 'expo-router'
 import { addDays, format } from 'date-fns'
-import { ChevronLeft, ChevronRight, ListChecks, RefreshCw, ShoppingBasket, Utensils } from 'lucide-react-native'
-import { PLANNER_TABS, dayToLocalDate, useMealPlan, type PlannerTab } from '@lyftr/shared'
+import { ChevronLeft, ChevronRight, ListChecks, RefreshCw, ShoppingBasket, Square, SquareCheck, Utensils } from 'lucide-react-native'
+import { PLANNER_TABS, dayToLocalDate, groupShoppingList, useMealPlan, type PlannerTab } from '@lyftr/shared'
 import { Alert, AppText, Button, Card, EmptyState, IconButton, PageHeader, Screen } from '../../../src/components/ui'
+import { useTheme } from '../../../src/theme/useTheme'
 import { client } from '../../../src/lib/lyftr'
 import { PlannerChoices } from '../../../src/components/nutrition/PlannerChoices'
 import { PlannerKitchen } from '../../../src/components/nutrition/PlannerKitchen'
@@ -14,6 +15,7 @@ import { PlannerMealForm } from '../../../src/components/nutrition/PlannerMealFo
 const display = (day: string) => format(dayToLocalDate(day), 'EEE, MMM d')
 
 export default function MealPlan() {
+  const { colors, accent } = useTheme()
   const scroll = useRef<ScrollView>(null)
   const [section, setSection] = useState<PlannerTab>('Menu')
   const state = useMealPlan(client)
@@ -93,27 +95,43 @@ export default function MealPlan() {
           </>
         )}
         {record && section === 'Shopping' && (
-          <Card className="gap-2">
-            <AppText variant="heading">Shopping list</AppText>
+          <>
             {!plan?.shopping.length && <EmptyState compact icon={ShoppingBasket} title="No shopping planned this week" />}
-            {plan?.shopping.map((p, i) => (
-              <Pressable
-                key={i}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: p.purchased }}
-                className="py-2 active:scale-95"
-                disabled={busy}
-                onPress={() => toggle('shopping', i)}
-              >
-                <AppText color="muted" variant="caption">
-                  {display(p.trip)} · {p.section}
-                </AppText>
-                <AppText>
-                  {p.purchased ? '✓' : '○'} {p.name} · {p.quantity} {p.unit}
-                </AppText>
-              </Pressable>
+            {groupShoppingList(plan?.shopping ?? []).map(({ trip, purchased, total, departments }) => (
+              <Card key={trip} className="gap-3">
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <AppText variant="heading" accessibilityRole="header">{display(trip)}</AppText>
+                  <AppText variant="caption" color={purchased === total ? 'success' : 'secondary'}>
+                    {purchased} of {total} bought
+                  </AppText>
+                </View>
+                {departments.map(({ section, items }) => (
+                  <View key={section} className="border-t border-surface-border pt-3">
+                    <AppText variant="label" accessibilityRole="header">{section}</AppText>
+                    {items.map(({ item, index }) => (
+                      <Pressable
+                        key={index}
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={`${item.name}, ${item.quantity} ${item.unit}`}
+                        accessibilityState={{ checked: item.purchased, disabled: busy }}
+                        className="min-h-12 flex-row items-center gap-3 py-2 active:opacity-60"
+                        disabled={busy}
+                        onPress={() => toggle('shopping', index)}
+                      >
+                        {item.purchased ? <SquareCheck size={21} color={accent} /> : <Square size={21} color={colors.txPrimary} />}
+                        <AppText className={item.purchased ? 'flex-1 line-through' : 'flex-1'}>
+                          {item.name}
+                        </AppText>
+                        <AppText className="max-w-[40%] text-right" color="secondary">
+                          {item.quantity} {item.unit}
+                        </AppText>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+              </Card>
             ))}
-          </Card>
+          </>
         )}
         {record && section === 'Prep' && (
           <Card className="gap-2">

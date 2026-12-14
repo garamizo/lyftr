@@ -97,3 +97,27 @@ it.each([false, true])('adds a meal using the loaded revision, existing week = %
     ? { ...week, meals: [...week.meals, meal] }
     : { monday, cook: 'Lee', meals: [meal], notes: '', shopping: [], prep: [] }, existing ? 5 : 0)
 })
+
+it('checks the original grocery from a sorted trip and updates only that trip’s count', async () => {
+  const milk = { name: 'Milk', quantity: 1, unit: 'L', trip: '2026-12-14', section: 'Dairy', purchased: false }
+  const shopping = [
+    { ...milk, trip: '2026-12-16' },
+    { ...milk, name: 'Kale', section: 'Produce', unit: 'bag', purchased: true },
+    milk,
+  ]
+  const week: Plan = { monday, cook: 'Lee', notes: 'Trip test', meals: [], shopping, prep: [] }
+  jest.mocked(api.week).mockResolvedValue({ body: week, revision: 4 })
+  render(<MealPlan />)
+  await screen.findByText('Trip test')
+  fireEvent.press(screen.getByRole('tab', { name: 'Shopping' }))
+  expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual([
+    'Mon, Dec 14', 'Dairy', 'Produce', 'Wed, Dec 16', 'Dairy',
+  ])
+  expect(screen.getByText('1 of 2 bought')).toBeTruthy()
+  fireEvent.press(screen.getAllByRole('checkbox', { name: 'Milk, 1 L' })[0])
+  expect(await screen.findByText('2 of 2 bought')).toBeTruthy()
+  expect(screen.getByText('0 of 1 bought')).toBeTruthy()
+  expect(api.save).toHaveBeenCalledWith(7, {
+    ...week, shopping: [shopping[0], shopping[1], { ...milk, purchased: true }],
+  }, 4)
+})

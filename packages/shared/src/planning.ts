@@ -36,6 +36,37 @@ export type Pantry = {
 export const weekOf = (day: string, offset = 0) =>
   format(addDays(startOfWeek(dayToLocalDate(day), { weekStartsOn: 1 }), offset * 7), 'yyyy-MM-dd')
 
+type ShoppingItem = Plan['shopping'][number]
+type Department = { section: string; items: { item: ShoppingItem; index: number }[] }
+
+export function groupShoppingList(shopping: readonly ShoppingItem[]) {
+  const trips = new Map<string, { departments: Map<string, Department>; purchased: number; total: number }>()
+  shopping.forEach((item, index) => {
+    let group = trips.get(item.trip)
+    if (!group) {
+      group = { departments: new Map(), purchased: 0, total: 0 }
+      trips.set(item.trip, group)
+    }
+    const section = item.section.trim().replace(/\s+/g, ' ')
+    const key = section.toLowerCase()
+    let department = group.departments.get(key)
+    if (!department) {
+      department = { section, items: [] }
+      group.departments.set(key, department)
+    }
+    // Checkboxes update the original plan by index, even for duplicate groceries.
+    department.items.push({ item, index })
+    group.total++
+    if (item.purchased) group.purchased++
+  })
+  return Array.from(trips, ([trip, { departments, purchased, total }]) => ({
+    trip,
+    purchased,
+    total,
+    departments: Array.from(departments.values()).sort((a, b) => a.section.localeCompare(b.section)),
+  })).sort((a, b) => a.trip.localeCompare(b.trip))
+}
+
 export const planEntry = (meal: PlannedMeal) => {
   if (!meal.nutrition) throw new Error('Nutrition per serving is missing.')
   return {
