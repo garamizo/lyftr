@@ -1,0 +1,64 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock'
+import { todayStr, weekOf, type Plan } from '@lyftr/shared'
+import { client } from '../../lib/lyftr'
+import MealPlan from '../../../app/(tabs)/nutrition/plan'
+
+jest.mock('expo-router', () => ({ router: { back: jest.fn() } }))
+jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage)
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'View',
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}))
+
+const api = client.planningAPI
+const monday = weekOf(todayStr())
+beforeEach(() => {
+  jest.spyOn(api, 'household').mockResolvedValue({ owner_id: 7, is_owner: true, guests: 0 })
+  jest.spyOn(api, 'week').mockResolvedValue({ body: null, revision: 0 })
+  jest.spyOn(api, 'save').mockImplementation(async (_, body, revision) => ({ body, revision: revision + 1 }))
+})
+afterEach(() => jest.restoreAllMocks())
+
+it('keeps shopping, prep, kitchen and household available before a week exists', async () => {
+  const list = jest.spyOn(api, 'list').mockResolvedValue([])
+  list.mockResolvedValueOnce([{ name: 'Rice', quantity: 2, unit: 'kg', location: 'pantry', as_of: monday, notes: '' }])
+  const issue = jest.spyOn(api, 'issue').mockResolvedValue('test-only')
+  render(<MealPlan />)
+  await screen.findByText('No meals planned this week')
+  fireEvent.press(screen.getByText('Shopping'))
+  expect(screen.getByText('No shopping planned this week')).toBeTruthy()
+  fireEvent.press(screen.getByText('Prep'))
+  expect(screen.getByText('No prep tasks this week')).toBeTruthy()
+  fireEvent.press(screen.getByText('Kitchen'))
+  expect(await screen.findByText('Rice')).toBeTruthy()
+  expect(list.mock.calls).toEqual([[7, 'stock'], [7, 'recipe'], [7, 'cooking']])
+  fireEvent.press(screen.getByText('Household'))
+  fireEvent.press(screen.getByText('New writer key'))
+  expect(screen.getByText('Replace the writer key?')).toBeTruthy()
+  fireEvent.press(screen.getByText('Cancel'))
+  expect(issue).not.toHaveBeenCalled()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it.each([false, true])('adds a meal using the loaded revision, existing week = %s', async (existing) => {
+  const week: Plan = {
+    monday, cook: 'Lee', notes: 'Keep', meals: [
+      { day: monday, dish: 'Soup', slot: 'lunch', source: 'cook', diners: ['Lee'] },
+    ],
+    prep: [{ day: monday, task: 'Wash', time: '10:00', done: true }],
+    shopping: [{ name: 'Kale', quantity: 1, unit: 'bag', trip: monday, section: 'Produce', purchased: true }],
+  }
+  if (existing) jest.mocked(api.week).mockResolvedValue({ body: week, revision: 5 })
+  render(<MealPlan />)
+  fireEvent.press(await screen.findByText('Add a meal'))
+  if (!existing) fireEvent.changeText(screen.getByLabelText('Cook this week'), 'Lee')
+  fireEvent.changeText(screen.getByLabelText('Dish'), 'Rice')
+  fireEvent.changeText(screen.getByLabelText('Diners'), 'Lee, Sam')
+  fireEvent.press(screen.getByText('Save meal'))
+  await waitFor(() => expect(screen.getByText('Rice')).toBeTruthy())
+  const meal = { day: todayStr(), dish: 'Rice', slot: 'dinner', source: 'cook', diners: ['Lee', 'Sam'] }
+  expect(api.save).toHaveBeenCalledWith(7, existing
+    ? { ...week, meals: [...week.meals, meal] }
+    : { monday, cook: 'Lee', meals: [meal], notes: '', shopping: [], prep: [] }, existing ? 5 : 0)
+})
