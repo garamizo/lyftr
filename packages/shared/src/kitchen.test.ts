@@ -1,5 +1,5 @@
 import { inventoryGroups, kitchenSuggestions, eventDetails } from './kitchen'
-import type { Pantry, Plan } from './planning'
+import { stockNote, stockAmounts, type Pantry, type Plan } from './planning'
 const nutrition = { calories: 100, protein: 5, fat: 1, carbs: 20, fiber: 4 }
 const beans = {
   key: 'bean',
@@ -61,6 +61,23 @@ test('only present balances appear, merged by product across units with prepared
   expect(groups.map((g) => g.name)).toEqual(['Pantry', 'Prepared meals'])
   expect(groups[0].rows[0]).toEqual({ name: 'Beans', amount: '600 g', lots: [freezer, extra] })
   expect(groups[1].rows[0].amount).toBe('3 portions')
+})
+test('package references are per pack and never override confirmed totals', () => {
+  const pack = { ...soup, unit: 'pack', notes: 'Pack reference: 1 lb (454 g)\nKeep frozen' }
+  expect(stockAmounts({ ...pack, quantity: 1 }).secondary).toBe('Typical · 1 lb (454 g)')
+  expect(stockNote(pack)).toBe('Keep frozen')
+  expect(stockAmounts(pack)).toEqual({ amount: '3 packs', secondary: 'Typical per pack · 1 lb (454 g)' })
+  const single = { ...pack, quantity: 1 }
+  expect(inventoryGroups([single, single], [])[0].rows[0]).toMatchObject({
+    amount: '2 packs',
+    secondary: 'Typical per pack · 1 lb (454 g)',
+  })
+  const unknown = { ...pack, notes: '' }
+  expect(stockAmounts(unknown).secondary).toBe('Size unconfirmed')
+  expect(inventoryGroups([pack, unknown], [])[0].rows[0].secondary).toBe('See individual packs')
+  expect(stockNote(soup)).toBe('')
+  const known = { ...pack, standard_amount: { quantity: 1500, unit: 'g' } }
+  expect(inventoryGroups([known, known], [])[0].rows[0]).toMatchObject({ amount: '6 packs', secondary: '3000 g' })
 })
 test('shortfalls subtract usable stock once and round up only linked commercial sizes', () => {
   const items = { stock: [freezer, extra], product: [beans], recipe: [recipe] }

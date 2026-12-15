@@ -1,6 +1,6 @@
 import { addDays, format } from 'date-fns'
 import { dayToLocalDate, todayStr } from './utils/dateUtils'
-import { stockAmount, quantityText, type Pantry, type Plan, type PlannedMeal } from './planning'
+import { stockAmounts, quantityText, type Pantry, type Plan, type PlannedMeal } from './planning'
 
 export type KitchenEvent = {
   key: string
@@ -48,7 +48,10 @@ export function inventoryGroups(stock: Stock[], products: Pantry['product'][]) {
     row.lots.push(s)
     groups.set(id, row)
   }
-  const sections = new Map<string, { name: string; rows: { name: string; amount: string; lots: Stock[] }[] }>()
+  const sections = new Map<
+    string,
+    { name: string; rows: { name: string; amount: string; secondary?: string; lots: Stock[] }[] }
+  >()
   for (const { section, name, lots } of groups.values()) {
     const id = section.toLowerCase()
     const dept = sections.get(id) ?? { name: section, rows: [] }
@@ -64,11 +67,11 @@ export function inventoryGroups(stock: Stock[], products: Pantry['product'][]) {
       )
     const first = lots[0]
     const standard = first.standard_amount && { ...first.standard_amount, quantity: sum(true) }
-    const amount =
+    const amounts =
       !same && standard
-        ? quantityText(standard)
-        : stockAmount({ ...first, quantity: sum(false), standard_amount: standard })
-    dept.rows.push({ name, amount, lots })
+        ? { amount: quantityText(standard) }
+        : stockAmounts({ ...first, quantity: sum(false), standard_amount: standard }, lots)
+    dept.rows.push({ name, ...amounts, lots })
     sections.set(id, dept)
   }
   return [...sections.values()]

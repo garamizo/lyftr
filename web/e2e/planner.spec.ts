@@ -37,16 +37,16 @@ test(
       }
       await page.getByRole('button', { name: 'Save meal' }).click()
       await expect(page.getByRole('button', { name: /Rice and beans cook Ana, Sam/ })).toBeVisible()
-      await page.getByRole('button', { name: 'Household', exact: true }).click()
-      await page.getByText('Create one-use invite', { exact: false }).click()
-      const key = page.getByLabel(/Copy now/)
-      await expect(key).toBeVisible()
-      await guest.getByRole('button', { name: 'Household', exact: true }).click()
-      await guest.getByLabel('Invitation code').fill(await key.inputValue())
-      guest.once('dialog', (d) => d.accept())
-      await guest.getByText('Join household').click()
-      await expect(guest.getByText('Shared with you')).toBeVisible()
-      await guest.getByRole('button', { name: 'Menu', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Household', exact: true })).toHaveCount(0)
+      const invite = await page.request.post('/api/v1/planning/keys/invite', { headers: ownerAuth })
+      expect(invite.ok()).toBe(true)
+      const join = await guest.request.post('/api/v1/planning/join', {
+        headers: guestAuth,
+        data: { code: (await invite.json()).data.secret },
+      })
+      expect(join.ok()).toBe(true)
+      await guest.reload()
+      await expect(guest.getByRole('button', { name: 'Household', exact: true })).toHaveCount(0)
       await guest.getByRole('button', { name: /Rice and beans cook Ana, Sam/ }).click()
       await guest.getByText('Log to my diary').click()
       await expect(guest.getByRole('button', { name: 'Logged' })).toBeVisible()

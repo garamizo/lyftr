@@ -1,4 +1,4 @@
-import { createPlanningAPI, groupShoppingList, menuMeals, planEntry, quantityText, recipeYield, stockAmount, weekOf, type PlannedMeal } from './planning'
+import { createPlanningAPI, groupShoppingList, menuMeals, planEntry, quantityText, recipeYield, stockAmounts, weekOf, type PlannedMeal } from './planning'
 import { instantToDay } from './utils/dateUtils'
 import type { AxiosInstance } from 'axios'
 
@@ -78,8 +78,8 @@ test('keeps the package count alongside the stock amount from Ritmo', async () =
   const get = jest.fn().mockResolvedValue({ data: { data: { records, next_offset: null } } })
   const api = createPlanningAPI({ get } as unknown as AxiosInstance)
   const [stock] = await api.list(7, 'stock')
-  expect(stockAmount(stock)).toBe('2 cans (800 g)')
-  expect(stockAmount({ ...stock, unit: 'g', quantity: 800 })).toBe('800 g')
+  expect(stockAmounts(stock)).toEqual({ amount: '2 cans', secondary: '800 g' })
+  expect(stockAmounts({ ...stock, unit: 'g', quantity: 800 })).toEqual({ amount: '800 g' })
   expect(quantityText({ quantity: 2, unit: 'pouch' })).toBe('2 pouches')
   expect(quantityText({ quantity: 1, unit: 'large can' })).toBe('1 large can')
 })

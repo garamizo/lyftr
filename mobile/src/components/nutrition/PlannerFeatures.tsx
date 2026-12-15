@@ -8,7 +8,8 @@ import {
   mealSlots,
   nutritionSummary,
   inventoryGroups,
-  stockAmount,
+  stockAmounts,
+  stockNote,
   eventDetails,
   eventTitle,
   useKitchenActivity,
@@ -206,7 +207,7 @@ export function KitchenLedger({
   const [delta, setDelta] = useState('')
   const batch = items.stock.find((s) => s.key && s.key === a.lot)
   const dated = items.stock.filter((s) => s.key && a.review?.use_first.includes(s.key))
-  const notes = items.stock.filter((s) => s.quantity > 0 && s.notes)
+  const notes = items.stock.filter((s) => s.quantity > 0 && stockNote(s))
   return (
     <>
       <Card className="gap-3">
@@ -235,33 +236,48 @@ export function KitchenLedger({
                     <AppText variant="bodySemibold" className="flex-1">
                       {r.name}
                     </AppText>
-                    <AppText className="max-w-[48%] text-right">{r.amount}</AppText>
+                    <View className="max-w-[48%] items-end">
+                      <AppText className="text-right">{r.amount}</AppText>
+                      {r.secondary && (
+                        <AppText className="text-right" variant="caption" color="secondary">
+                          {r.secondary}
+                        </AppText>
+                      )}
+                    </View>
                   </Pressable>
                   {expanded === id &&
-                    r.lots.map((s, j) => (
-                      <Pressable
-                        key={j}
-                        accessibilityRole="button"
-                        disabled={a.busy}
-                        className="gap-1 py-2"
-                        onPress={() => {
-                          a.setLot(s.key || '')
-                          setDelta('')
-                          setReason('')
-                        }}
-                      >
-                        <AppText>
-                          {stockAmount(s)} · {s.location}
-                        </AppText>
-                        <AppText variant="caption">
-                          {s.as_of}
-                          {s.expires ? ' · expires ' + s.expires : ''}
-                        </AppText>
-                        <AppText color="brand" variant="caption">
-                          History & adjust ↓
-                        </AppText>
-                      </Pressable>
-                    ))}
+                    r.lots.map((s, j) => {
+                      const { amount, secondary } = stockAmounts(s)
+                      return (
+                        <Pressable
+                          key={j}
+                          accessibilityRole="button"
+                          disabled={a.busy}
+                          className="gap-1 py-2"
+                          onPress={() => {
+                            a.setLot(s.key || '')
+                            setDelta('')
+                            setReason('')
+                          }}
+                        >
+                          <AppText>
+                            {amount} · {s.location}
+                          </AppText>
+                          {secondary && (
+                            <AppText variant="caption" color="secondary">
+                              {secondary}
+                            </AppText>
+                          )}
+                          <AppText variant="caption">
+                            {s.as_of}
+                            {s.expires ? ' · expires ' + s.expires : ''}
+                          </AppText>
+                          <AppText color="brand" variant="caption">
+                            History & adjust ↓
+                          </AppText>
+                        </Pressable>
+                      )
+                    })}
                 </View>
               )
             })}
@@ -298,7 +314,7 @@ export function KitchenLedger({
         <AppText variant="heading">Kitchen notes</AppText>
         {notes.map((s, i) => (
           <AppText key={i}>
-            {s.as_of} · {s.name} · {s.notes}
+            {s.as_of} · {s.name} · {stockNote(s)}
           </AppText>
         ))}
         {a.review?.notes.map((n) => (

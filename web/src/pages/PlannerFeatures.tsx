@@ -7,7 +7,8 @@ import {
   mealSlots,
   nutritionSummary,
   inventoryGroups,
-  stockAmount,
+  stockAmounts,
+  stockNote,
   eventDetails,
   eventTitle,
   useKitchenActivity,
@@ -181,7 +182,7 @@ export function KitchenLedger({
   const batch = items.stock.find((s) => s.key && s.key === a.lot)
   const historyName = batch?.name || a.lot
   const dated = items.stock.filter((s) => s.key && a.review?.use_first.includes(s.key))
-  const notes = items.stock.filter((s) => s.quantity > 0 && s.notes)
+  const notes = items.stock.filter((s) => s.quantity > 0 && stockNote(s))
   return (
     <>
       <section className="card p-4 space-y-4">
@@ -196,20 +197,36 @@ export function KitchenLedger({
             {g.rows.map((r, i) => (
               <details key={i} className="border-t border-surface-border py-2">
                 <summary className="cursor-pointer">
-                  <span className="float-right text-sm font-semibold">{r.amount}</span>
-                  {r.name}
+                  <span className="inline-flex w-[calc(100%-1.5rem)] justify-between gap-3 align-top">
+                    <span className="min-w-0 break-words">{r.name}</span>
+                    <span className="max-w-[50%] text-right text-sm font-semibold">
+                      <span className="block">{r.amount}</span>
+                      {r.secondary && (
+                        <span className="block text-xs font-normal text-tx-secondary">{r.secondary}</span>
+                      )}
+                    </span>
+                  </span>
                 </summary>
-                {r.lots.map((s, j) => (
-                  <button
-                    key={j}
-                    className="btn-ghost btn-sm my-1 block max-w-full whitespace-normal break-words"
-                    disabled={a.busy}
-                    onClick={() => a.setLot(s.key || '')}
-                  >
-                    {stockAmount(s)} · {s.location} · {s.as_of}
-                    {s.expires ? ' · expires ' + s.expires : ''} · History & adjust
-                  </button>
-                ))}
+                {r.lots.map((s, j) => {
+                  const { amount, secondary } = stockAmounts(s)
+                  return (
+                    <button
+                      key={j}
+                      className="btn-ghost btn-sm my-1 block max-w-full whitespace-normal break-words"
+                      disabled={a.busy}
+                      onClick={() => a.setLot(s.key || '')}
+                    >
+                      <span className="flex flex-col text-left">
+                        <span>
+                          {amount} · {s.location} · {s.as_of}
+                          {s.expires ? ' · expires ' + s.expires : ''}
+                        </span>
+                        {secondary && <span className="text-xs text-tx-secondary">{secondary}</span>}
+                        <span>History & adjust</span>
+                      </span>
+                    </button>
+                  )
+                })}
               </details>
             ))}
           </div>
@@ -251,7 +268,7 @@ export function KitchenLedger({
         <h2 className="font-bold">Kitchen notes</h2>
         {notes.map((s, i) => (
           <p key={i}>
-            {s.as_of} · {s.name} · {s.notes}
+            {s.as_of} · {s.name} · {stockNote(s)}
           </p>
         ))}
         {a.review?.notes.map((n) => (

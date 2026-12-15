@@ -3,8 +3,10 @@ import type { AxiosInstance } from 'axios'
 import { addDays, format, startOfWeek } from 'date-fns'
 import { dayToInstant, dayToLocalDate } from './utils/dateUtils'
 
-export const PLANNER_TABS = ['Menu', 'Shopping', 'Prep', 'Kitchen', 'Recipes', 'Household'] as const
-export type PlannerTab = (typeof PLANNER_TABS)[number]
+const plannerSections = ['Menu', 'Shopping', 'Prep', 'Kitchen', 'Recipes', 'Household'] as const
+export type PlannerTab = (typeof plannerSections)[number]
+// Keep household management available to restore without changing membership or access.
+export const PLANNER_TABS = plannerSections.filter((section) => section !== 'Household')
 
 export type Household = { owner_id: number; is_owner: boolean; guests: number }
 type MealNutrition = { calories: number; protein: number; carbs: number; fat: number; fiber: number }
@@ -97,11 +99,33 @@ export function recipeYield({ servings, yield_amount }: Pantry['recipe']) {
   return `${count} · ${quantityText(yield_amount)} total · ${quantityText({ quantity: portion, unit })} per serving`
 }
 
-export function stockAmount(stock: Pantry['stock']) {
+// A reference in a receipt note is a display hint only. Never treat it as
+// standard_amount or use it to convert lots in shopping or nutrition math.
+const packReference = /^Pack reference: ([^\r\n]{1,90})(?:\r?\n|$)/i
+
+export function stockNote(stock: Pantry['stock']) {
+  return stock.unit.trim().toLowerCase() === 'pack' ? stock.notes?.replace(packReference, '') : stock.notes
+}
+
+export function stockAmounts(
+  stock: Pantry['stock'],
+  lots: Pantry['stock'][] = [],
+): { amount: string; secondary?: string } {
+  const amount = quantityText(stock)
+  const unit = stock.unit.trim().toLowerCase()
   const standard = stock.standard_amount
-  const value = quantityText(stock)
-  if (!standard || standard.unit === stock.unit.trim().toLowerCase()) return value
-  return `${value} (${quantityText(standard)})`
+  if (standard && standard.unit !== unit) {
+    return { amount, secondary: quantityText({ ...standard, quantity: Number(standard.quantity.toPrecision(6)) }) }
+  }
+  if (unit === 'pack') {
+    const reference = packReference.exec(stock.notes)?.[1]
+    if (lots.some((lot) => packReference.exec(lot.notes)?.[1] !== reference)) {
+      return { amount, secondary: 'See individual packs' }
+    }
+    const label = stock.quantity === 1 ? 'Typical' : 'Typical per pack'
+    return { amount, secondary: reference ? `${label} · ${reference}` : 'Size unconfirmed' }
+  }
+  return { amount }
 }
 
 export const unitSizeText = (size: UnitSize) => `1 ${size.name} = ${quantityText(size)}`
