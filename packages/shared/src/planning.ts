@@ -73,6 +73,7 @@ export type Pantry = {
     notes: string
   }
   recipe: {
+    revision?: number
     key: string
     name: string
     servings: number
@@ -199,8 +200,32 @@ export const createPlanningAPI = (api: AxiosInstance) => ({
     api
       .put<{ data: PlanRecord }>(`/planning/${owner}/week/${body.monday}`, { body, expected_revision: revision })
       .then((r) => r.data.data),
+  async linkRecipe(
+    owner: number,
+    recipe: Pantry['recipe'],
+    ingredients: Ingredient[],
+    labels: Pantry['product'][],
+  ) {
+    const { key, revision, nutrition_per_serving: _calculated, ...body } = recipe
+    if (!revision) throw new Error('Reload the recipe before editing.')
+    const new_products = Object.fromEntries(labels.map(({ key, ...product }) => [key, product]))
+    const { data } = await api.put<{
+      data: { revision: number; body: Omit<Pantry['recipe'], 'key'>; nutrition_per_serving?: MealNutrition }
+    }>(`/planning/${owner}/recipe/${key}`, {
+      body: { ...body, ingredients },
+      expected_revision: revision,
+      new_products,
+    })
+    return {
+      ...data.data.body,
+      key,
+      revision: data.data.revision,
+      nutrition_per_serving: data.data.nutrition_per_serving,
+    }
+  },
   async list<K extends PlanSection>(owner: number, kind: K) {
     type Entry = {
+      revision?: number
       key: string
       body: Omit<Pantry[K], 'key' | 'nutrition_per_serving' | 'standard_amount'>
       nutrition_per_serving?: MealNutrition
@@ -213,10 +238,11 @@ export const createPlanningAPI = (api: AxiosInstance) => ({
         `/planning/${owner}/${kind}`,
         { params: { offset, limit: 100, ...(kind === 'stock' ? { available: 1 } : {}) } },
       )
-      for (const { key, body, nutrition_per_serving, standard_amount } of data.data.records) {
+      for (const { key, revision, body, nutrition_per_serving, standard_amount } of data.data.records) {
         const item = {
           ...body,
           ...(kind === 'recipe' || kind === 'product' || kind === 'stock' ? { key } : {}),
+          ...(kind === 'recipe' && revision ? { revision } : {}),
           ...(nutrition_per_serving && { nutrition_per_serving }),
           ...(standard_amount && { standard_amount }),
         }

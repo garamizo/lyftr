@@ -10,6 +10,7 @@ import {
   useMealPlan,
   type Credential,
   type Pantry,
+  type RecipeLinkProps, productSource,
   usePlannerKitchen,
   nutritionSummary,
   quantityText,
@@ -20,6 +21,7 @@ import {
 } from '@lyftr/shared'
 import { planningAPI as api, foodAPI } from '../services/api'
 import {WeekGrid, KitchenLedger,Suggestions} from './PlannerFeatures'
+import RecipeIngredients from '../components/RecipeIngredients'
 import PageHeader from '../components/ui/PageHeader'
 
 type PlannerState = ReturnType<typeof useMealPlan>
@@ -150,7 +152,7 @@ export default function Planner() {
           ))}
         </section>
       )}
-      {state.home && (tab === 'Kitchen'||tab==='Recipes') && <Kitchen key={state.home.owner_id} owner={state.home.owner_id} recipesOnly={tab==='Recipes'} />}
+      {state.home && (tab === 'Kitchen'||tab==='Recipes') && <Kitchen onRecipeSaved={state.recipeUpdated} key={state.home.owner_id} owner={state.home.owner_id} recipesOnly={tab==='Recipes'} />}
       {state.home && tab === 'Household' && <Sharing state={state} />}
     </div>
   )
@@ -287,14 +289,14 @@ function PortionFields({ recipe }: { recipe?: Pantry['recipe'] }) {
   )
 }
 
-function Kitchen({ owner,recipesOnly }: { owner: number;recipesOnly:boolean }) {
+function Kitchen({ owner,recipesOnly,onRecipeSaved }: { owner: number;recipesOnly:boolean; onRecipeSaved:(recipe:Pantry['recipe'])=>void }) {
   const { items, failed, catalogFailed, refresh } = usePlannerKitchen(api, owner)
   if (!items) return <p>{failed ? 'Could not load kitchen records. Reload the plan.' : 'Loading kitchen…'}</p>
   if(recipesOnly)return (
       <section className="card p-4 space-y-2">
         <h2 className="font-bold">Recipes</h2>
         {!items.recipe.length && <p>No recipes saved yet.</p>}
-        {items.recipe.map((recipe) => <KitchenRecipe key={recipe.key} recipe={recipe} />)}
+        {items.recipe.map((recipe) => <KitchenRecipe key={recipe.key} recipe={recipe} owner={owner} products={items.product} onSaved={updated=>{onRecipeSaved(updated);refresh()}} />)}
       </section>
   )
   return (
@@ -306,7 +308,7 @@ function Kitchen({ owner,recipesOnly }: { owner: number;recipesOnly:boolean }) {
           !items.product.length && <p>No product labels saved yet.</p>}
         {items.product.map((p) => (
           <div key={p.key}>
-            <p className="font-semibold">{p.name} · {p.quantity} {p.unit}</p>
+            <p className="font-semibold">{productSource(p)} · {p.quantity} {p.unit}</p>
             <p className="text-sm text-tx-secondary">{nutritionSummary(p.nutrition)}</p>
             {p.unit_sizes?.map((size) => (
               <p key={size.name} className="text-sm font-semibold">{unitSizeText(size)}</p>
@@ -326,7 +328,8 @@ function Kitchen({ owner,recipesOnly }: { owner: number;recipesOnly:boolean }) {
   )
 }
 
-function KitchenRecipe({ recipe }: { recipe: Pantry['recipe'] }) {
+function KitchenRecipe(props:RecipeLinkProps) {
+  const {recipe}=props
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   return (
@@ -344,15 +347,7 @@ function KitchenRecipe({ recipe }: { recipe: Pantry['recipe'] }) {
           <p className="text-sm text-tx-secondary">{recipe.nutrition_per_serving
             ? 'Per serving · ' + nutritionSummary(recipe.nutrition_per_serving)
             : 'Nutrition unavailable · Link every ingredient to a product.'}</p>
-          <h3 className="font-semibold">Ingredients</h3>
-          <ul className="space-y-2">
-            {recipe.ingredients.map((item, i) => (
-              <li key={i} className="flex justify-between gap-3">
-                <span className="min-w-0">{item.name}</span>
-                <span className="max-w-[45%] text-right text-tx-secondary">{quantityText(item)}</span>
-              </li>
-            ))}
-          </ul>
+          <RecipeIngredients key={recipe.revision} {...props} />
           {recipe.instructions && (
             <>
               <h3 className="font-semibold">Directions</h3>

@@ -3,18 +3,28 @@ import { Image, Pressable, View } from 'react-native'
 import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react-native'
 import {
   nutritionSummary,
-  quantityText,
   recipeYield,
   unitSizeText,
   usePlannerKitchen,
   type Pantry,
+  type RecipeLinkProps,
+  productSource,
 } from '@lyftr/shared'
+import { RecipeIngredients } from './RecipeIngredients'
 import { KitchenLedger } from './PlannerFeatures'
 import { useTheme } from '../../theme/useTheme'
 import { client } from '../../lib/lyftr'
 import { Alert, AppText, Card, EmptyState } from '../ui'
 
-export function PlannerKitchen({ owner, recipesOnly }: { owner: number; recipesOnly: boolean }) {
+export function PlannerKitchen({
+  owner,
+  recipesOnly,
+  onRecipeSaved,
+}: {
+  owner: number
+  recipesOnly: boolean
+  onRecipeSaved: (recipe: Pantry['recipe']) => void
+}) {
   const { items, failed, catalogFailed, refresh } = usePlannerKitchen(client.planningAPI, owner)
   if (failed) return <Alert variant="error">Couldn’t load the kitchen. Reload the plan to retry.</Alert>
   if (!items) return <AppText color="muted">Loading kitchen…</AppText>
@@ -24,7 +34,16 @@ export function PlannerKitchen({ owner, recipesOnly }: { owner: number; recipesO
         <AppText variant="heading">Recipes</AppText>
         {!items.recipe.length && <EmptyState compact icon={BookOpen} title="No recipes saved yet" />}
         {items.recipe.map((recipe) => (
-          <KitchenRecipe key={recipe.key} recipe={recipe} />
+          <KitchenRecipe
+            key={recipe.key}
+            recipe={recipe}
+            owner={owner}
+            products={items.product}
+            onSaved={(updated) => {
+              onRecipeSaved(updated)
+              refresh()
+            }}
+          />
         ))}
       </Card>
     )
@@ -41,7 +60,7 @@ export function PlannerKitchen({ owner, recipesOnly }: { owner: number; recipesO
         {items.product.map((p) => (
           <View key={p.key} className="gap-1 border-t border-surface-border pt-3">
             <AppText variant="bodySemibold">
-              {p.name} · {p.quantity} {p.unit}
+              {productSource(p)} · {p.quantity} {p.unit}
             </AppText>
             <AppText variant="caption">{nutritionSummary(p.nutrition)}</AppText>
             {p.unit_sizes?.map((size) => (
@@ -72,7 +91,8 @@ export function PlannerKitchen({ owner, recipesOnly }: { owner: number; recipesO
   )
 }
 
-function KitchenRecipe({ recipe }: { recipe: Pantry['recipe'] }) {
+function KitchenRecipe(props: RecipeLinkProps) {
+  const { recipe } = props
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const { colors } = useTheme()
@@ -109,17 +129,7 @@ function KitchenRecipe({ recipe }: { recipe: Pantry['recipe'] }) {
               ? 'Per serving · ' + nutritionSummary(recipe.nutrition_per_serving)
               : 'Nutrition unavailable · Link every ingredient to a product.'}
           </AppText>
-          <AppText variant="label" accessibilityRole="header">
-            Ingredients
-          </AppText>
-          {recipe.ingredients.map((item, i) => (
-            <View key={i} className="flex-row justify-between gap-3">
-              <AppText className="flex-1">{item.name}</AppText>
-              <AppText color="secondary" className="max-w-[45%] text-right">
-                {quantityText(item)}
-              </AppText>
-            </View>
-          ))}
+          <RecipeIngredients key={recipe.revision} {...props} />
           {recipe.instructions ? (
             <>
               <AppText variant="label" accessibilityRole="header">

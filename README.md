@@ -31,6 +31,16 @@ under `/api/v1/planning`. Record writes use `PUT` with a full `body` and
 
 ## Logging meals and ingredients
 
+To calculate a recipe, open **Meal planner → Recipes**, expand a dish and
+choose **Match USDA food** for each unlinked ingredient. Select the matching
+preparation. For counts and volume, choose an applicable USDA portion or
+supply the grams in one unit. **Save matches** adds the selected labels and
+links them to the shared recipe in one transaction. You can save partial
+progress. Once every ingredient has a link, Ritmo totals the full batch
+and divides by the recipe's serving count. Linked menu meals use that result
+unless they already have a manual nutrition override. Existing diary entries
+keep their original values.
+
 Under **Food → Log Food → Meals**, search the menu for the selected week,
 prepared meals in stock, and saved recipes. Pick a dish and review how many
 servings you ate. When nutrition is missing, enter the five values for one

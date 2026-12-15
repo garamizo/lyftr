@@ -43,6 +43,21 @@ def main(path):
             # Diary validation caps the name at 200 bytes. Never zero-fill missing data.
             if name and len(name.encode()) <= 200 and all(n in label for n in NUTRIENTS):
                 foods.append([int(key), name, *(label[n] for n in NUTRIENTS)])
+        # Keep explicit single-unit portions. The user chooses the matching
+        # preparation or size, never assume that every cup or item weighs alike.
+        portions = {}
+        included = {food[0] for food in foods}
+        for row in rows(archive, "food_portion"):
+            food = int(row["fdc_id"])
+            label = row["modifier"].strip()
+            if food not in included or not label or float(row["amount"] or 0) != 1:
+                continue
+            grams = float(row["gram_weight"] or 0)
+            if math.isfinite(grams) and grams > 0:
+                portions.setdefault(food, []).append([label, grams])
+    OUTPUT.with_name("usdaPortions.json").write_text(
+        "{\n" + ",\n".join(f'  "{key}": {json.dumps(portions[key])}' for key in sorted(portions)) + "\n}\n"
+    )
     foods.sort(key=lambda row: (len(row[1]), row[1], row[0]))
     OUTPUT.write_text("[\n" + ",\n".join(json.dumps(row, ensure_ascii=False) for row in foods) + "\n]\n")
     print(f"{len(foods)} foods")

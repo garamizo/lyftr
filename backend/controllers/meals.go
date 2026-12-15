@@ -169,8 +169,9 @@ func (h *Handler) mealRecord(c *gin.Context, owner int64) {
 		return
 	}
 	var req struct {
-		Expected *int64          `json:"expected_revision"`
-		Body     json.RawMessage `json:"body"`
+		Expected *int64                     `json:"expected_revision"`
+		Products map[string]json.RawMessage `json:"new_products"`
+		Body     json.RawMessage            `json:"body"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20))
 	dec.DisallowUnknownFields()
@@ -187,7 +188,15 @@ func (h *Handler) mealRecord(c *gin.Context, owner int64) {
 	if c.Param("owner") != "" {
 		actor = "member-" + strconv.FormatInt(middleware.UserID(c), 10)
 	}
-	record, err := h.s.Meals.SaveAs(owner, kind, key, body, *req.Expected, actor)
+	if len(req.Products) > 0 && (kind != "recipe" || len(req.Products) > 100) {
+		utils.BadRequest(c, "Only recipes can import ingredient labels.")
+		return
+	}
+	record, err := h.s.Meals.SaveWithProducts(owner, kind, key, body, *req.Expected, actor, req.Products)
+	if errors.Is(err, stores.ErrLabelConflict) {
+		utils.Conflict(c, "This product has a different label. Reload the recipe and check the existing product.")
+		return
+	}
 	if errors.Is(err, stores.ErrKitchen) {
 		utils.Conflict(c, "Check the batch, available quantity, event key and undo history. Reload before retrying.")
 		return

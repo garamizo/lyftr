@@ -58,7 +58,7 @@ export default function MealPlan() {
         <PlannerChoices tabs options={PLANNER_TABS} value={section} onChange={switchSection} disabled={busy} />
         {error ? <Alert variant="error">{error}</Alert> : null}
         {!record && !error && <AppText>Loading plan…</AppText>}
-        {home && (section === 'Kitchen'||section==='Recipes') && <PlannerKitchen recipesOnly={section==='Recipes'} key={home.owner_id} owner={home.owner_id} />}
+        {home && (section === 'Kitchen'||section==='Recipes') && <PlannerKitchen onRecipeSaved={state.recipeUpdated} recipesOnly={section==='Recipes'} key={home.owner_id} owner={home.owner_id} />}
         {home && section === 'Household' && <PlannerHousehold state={state} />}
         {record && section === 'Menu' && (
           <>

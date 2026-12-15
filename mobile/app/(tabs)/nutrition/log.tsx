@@ -62,6 +62,7 @@ export default function LogFood() {
   const [meal, setMeal] = useState<Meal>(initMeal)
   const [date, setDate] = useState(initDate)
   const library = useFoodLibrary(client.planningAPI, tab, date, query)
+  const refreshLibrary = library.retry
   const changeTab = (next: FoodTab) => {
     if (tab === 'meals' && next !== 'meals') setQuery('')
     setTab(next)
@@ -124,10 +125,10 @@ export default function LogFood() {
   // Recent, and favouriting on web changes Favorites.
   const onPullRefresh = useCallback(async () => {
     setPulling(true)
-    if (tab === 'meals') library.retry()
+    if (tab === 'meals') refreshLibrary()
     await loadLists()
     setPulling(false)
-  }, [loadLists, tab, library.retry])
+  }, [loadLists, tab, refreshLibrary])
 
   // Debounced remote search (only on the Search tab).
   useEffect(() => {

@@ -1,12 +1,49 @@
 package stores
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
 
 	"github.com/Cawlumm/lyftr-backend/models"
 )
+
+var ErrLabelConflict = errors.New("different product label already exists")
+
+// Imports use the same validation as ordinary household products. Reusing a
+// matching label is safe, but a recipe edit must never change other recipes.
+func (c *mealCatalog) importLabels(body json.RawMessage, products map[string]json.RawMessage) error {
+	var recipe models.Recipe
+	if err := json.Unmarshal(body, &recipe); err != nil {
+		return err
+	}
+	referenced := make(map[string]bool)
+	for _, ingredient := range recipe.Ingredients {
+		if ingredient.ProductKey != nil {
+			referenced[*ingredient.ProductKey] = true
+		}
+	}
+	for key, raw := range products {
+		label, err := models.MealBody("product", key, raw)
+		if err != nil || !referenced[key] {
+			return ErrProductLink
+		}
+		_, err = c.saveProduct(key, label, 0)
+		if errors.Is(err, sql.ErrNoRows) {
+			var old []byte
+			if err := c.tx.QueryRow("SELECT body FROM meal_products WHERE owner_id=? AND key=?", c.owner, key).Scan(&old); err != nil {
+				return err
+			}
+			if !bytes.Equal(old, label) {
+				return ErrLabelConflict
+			}
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 var ErrUnitInUse = errors.New("package size in use")
 var ErrProductLink = errors.New("unknown household product or incompatible unit")

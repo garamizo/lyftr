@@ -137,8 +137,21 @@ func (s *MealStore) Save(owner int64, kind, key string, body json.RawMessage, ex
 	return s.SaveAs(owner, kind, key, body, expected, "member")
 }
 func (s *MealStore) SaveAs(owner int64, kind, key string, body json.RawMessage, expected int64, actor string) (MealRecord, error) {
+	return s.SaveWithProducts(owner, kind, key, body, expected, actor, nil)
+}
+
+// A recipe revision and any new ingredient labels commit or roll back together.
+func (s *MealStore) SaveWithProducts(owner int64, kind, key string, body json.RawMessage, expected int64, actor string, products map[string]json.RawMessage) (MealRecord, error) {
 	return inTx(s.db, func(tx *sql.Tx) (MealRecord, error) {
 		c := catalog(tx, owner)
+		if len(products) > 0 {
+			if kind != "recipe" {
+				return MealRecord{}, ErrProductLink
+			}
+			if err := c.importLabels(body, products); err != nil {
+				return MealRecord{}, err
+			}
+		}
 		switch kind {
 		case "event":
 			return c.post(key, body, expected, actor)

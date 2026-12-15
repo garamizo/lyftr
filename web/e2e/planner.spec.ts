@@ -160,3 +160,49 @@ test('household dishes and USDA gram amounts go into the personal diary', { tag:
     ]),
   )
 })
+
+test(
+  'USDA matches calculate a serving from measured and counted ingredients',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    const headers = await register(page, 'match')
+    const { owner_id } = (await (await page.request.get('/api/v1/planning', { headers })).json()).data
+    const url = `/api/v1/planning/${owner_id}/recipe/fruit`
+    const ingredients = [
+      { name: 'Banana', quantity: 0.1, unit: 'kg' },
+      { name: 'Small banana', quantity: 2, unit: 'each' },
+    ]
+    const body = { name: 'Fruit bowl', ingredients, servings: 2, instructions: 'Slice the fruit.' }
+    expect((await page.request.put(url, { headers, data: { body, expected_revision: 0 } })).ok()).toBe(true)
+    await page.getByRole('button', { name: 'Recipes', exact: true }).click()
+    await page.getByText('Fruit bowl', { exact: true }).click()
+    for (const ingredient of ingredients) {
+      await page.getByRole('button', { name: 'Match ' + ingredient.name + ' to USDA', exact: true }).click()
+      await page.getByLabel('Search USDA foods').fill('banana raw')
+      await page.getByText('Bananas, raw', { exact: true }).click()
+      const use = page.getByRole('button', { name: 'Use this food' })
+      if (ingredient.unit === 'each') {
+        await expect(use).toBeDisabled()
+        await page.getByRole('button', { name: /medium .*118 g/ }).click()
+        await expect(page.getByLabel('Grams per item')).toHaveValue('118')
+        await page.getByLabel('Grams per item').fill('50')
+      } else await expect(page.getByLabel('Grams per kg')).toHaveCount(0)
+      await use.click()
+    }
+    await page.getByRole('button', { name: 'Save matches' }).click()
+    await expect(page.getByText(/Per serving · 89 kcal/)).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const result = (await (await page.request.get(url, { headers })).json()).data
+    expect(result.body).toMatchObject(body)
+    expect(result.nutrition_per_serving).toMatchObject({ calories: 89, protein: 1.09, fiber: 2.6 })
+    expect(result.revision).toBe(2)
+    await page.goto('/food/log?meal=breakfast')
+    await page.getByRole('button', { name: 'Meals', exact: true }).click()
+    await page.getByText('Fruit bowl', { exact: true }).click()
+    await page.getByLabel('Servings', { exact: true }).fill('2')
+    await page.getByRole('button', { name: 'Log Food', exact: true }).click()
+    await page.waitForURL('/food')
+    const logs = (await (await page.request.get('/api/v1/food', { headers })).json()).data
+    expect(logs).toMatchObject([{ name: 'Fruit bowl', calories: 178, protein: 2.2, servings: 2 }])
+  },
+)

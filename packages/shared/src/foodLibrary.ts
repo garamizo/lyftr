@@ -1,3 +1,4 @@
+import { loadFoods } from './usdaData'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { menuMeals, weekOf, type createPlanningAPI, type Pantry, type PlanRecord } from './planning'
 import type { FoodSearchResult } from './types'
@@ -88,12 +89,13 @@ async function loadMeals(api: API, day: string) {
 // Keep this dataset out of the initial web bundle. The data is packaged with the
 // native client too. No API key or request to a third party is needed.
 type FoodRow = [number, string, number, number, number, number, number]
-export async function searchUSDA(query: string): Promise<FoodSearchResult[]> {
+export type USDAFood = FoodSearchResult & { fdcId: number }
+export async function searchUSDA(query: string): Promise<USDAFood[]> {
   const terms = normalize(query)
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
   if (!terms.length) return []
-  const data = (await import('./usda.json')).default as FoodRow[]
+  const data = (await loadFoods()) as FoodRow[]
   const matches = []
   for (const [id, name, calories, protein, carbs, fat, fiber] of data) {
     const text = normalize(name)
@@ -110,6 +112,7 @@ export async function searchUSDA(query: string): Promise<FoodSearchResult[]> {
     .slice(0, 40)
     .map(({ id, name, calories, protein, carbs, fat, fiber }) => ({
       name,
+      fdcId: id,
       brand: `USDA · SR Legacy #${id}`,
       calories,
       protein,

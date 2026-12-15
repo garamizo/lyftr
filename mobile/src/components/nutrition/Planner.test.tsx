@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock'
 import { todayStr, weekOf, type Plan } from '@lyftr/shared'
 import { client } from '../../lib/lyftr'
 import MealPlan from '../../../app/(tabs)/nutrition/plan'
+import { RecipeIngredients } from './RecipeIngredients'
 
 jest.mock('expo-router', () => ({ router: { back: jest.fn() } }))
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage)
@@ -198,4 +199,23 @@ it('expands directions and ingredients with the measured yield and optional phot
   expect(screen.getByLabelText('Simple rice').props.source.uri).toBe('https://example.org/rice.jpg')
   fireEvent.press(toggle)
   expect(screen.queryByText('Directions')).toBeNull()
+})
+
+it('matches a recipe to a USDA portion after confirmation and sends the original ingredient quantity', async () => {
+  const ingredient = { name: 'Banana', quantity: 2, unit: 'each' }
+  const recipe = { key: 'fruit', revision: 1, name: 'Fruit bowl', ingredients: [ingredient], instructions: 'Slice', servings: 2 }
+  const onSaved = jest.fn()
+  const save = jest.spyOn(api, 'linkRecipe').mockResolvedValue({ ...recipe, revision: 2, nutrition_per_serving: undefined })
+  render(<RecipeIngredients recipe={recipe} owner={7} products={[]} onSaved={onSaved} />)
+  fireEvent.press(screen.getByLabelText('Match Banana to USDA'))
+  fireEvent.press(await screen.findByText('Bananas, raw'))
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.press(await screen.findByText(/medium .*118 g/))
+  fireEvent.press(screen.getByText('Use this food'))
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.press(screen.getByText('Save matches'))
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+  expect(save).toHaveBeenCalledWith(7, recipe,
+    [{ ...ingredient, product_key: 'usda-sr-173944-118g-each' }],
+    [expect.objectContaining({ unit: 'each', quantity: 1, name: 'Bananas, raw' })])
 })

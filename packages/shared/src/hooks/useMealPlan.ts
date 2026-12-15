@@ -64,6 +64,7 @@ export function useMealPlan({ planningAPI: api, foodAPI }: PlannerClient) {
       lock.current = false
     }
   }
+  const activeRequest = request.current
   const plan = record?.body
   const save = (body: Plan) =>
     run(async () => {
@@ -89,6 +90,19 @@ export function useMealPlan({ planningAPI: api, foodAPI }: PlannerClient) {
     record,
     plan,
     menu: menuMeals(record),
+    recipeUpdated: (recipe: Pantry['recipe']) => {
+      setRecipes(undefined)
+      setRecord((current) => {
+        if (!current?.body || request.current !== activeRequest) return current
+        const meal_nutrition = { ...current.meal_nutrition }
+        current.body.meals.forEach((meal, i) => {
+          if (meal.recipe_key !== recipe.key || meal.nutrition) return
+          if (recipe.nutrition_per_serving) meal_nutrition[i] = recipe.nutrition_per_serving
+          else delete meal_nutrition[i]
+        })
+        return { ...current, meal_nutrition }
+      })
+    },
     recipes,
     loadRecipes: () =>
       run(async () => {

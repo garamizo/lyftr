@@ -160,3 +160,46 @@ func TestPackageSizes(t *testing.T) {
 		t.Fatal("lost calculation")
 	}
 }
+
+func TestRecipeLabelImports(t *testing.T) {
+	setupTestDB(t)
+	uid := createTestUser(t)
+	request := productRequest(t)
+	save := func(id string, rev int, key string, label gin.H, want int) map[string]any {
+		t.Helper()
+		recipe := gin.H{"name": "Banana", "servings": 2, "ingredients": []gin.H{{"name": "Banana", "quantity": 0.25, "unit": "kg", "product_key": id}}}
+		payload := gin.H{"expected_revision": rev, "body": recipe, "new_products": gin.H{key: label}}
+		c, w := newContext(uid, "PUT", "/", payload)
+		c.Params = gin.Params{{Key: "owner", Value: fmt.Sprint(uid)}, {Key: "kind", Value: "recipe"}, {Key: "key", Value: "banana"}}
+		th.AccountMealRecord(c)
+		if w.Code != want {
+			t.Fatalf("got %d, expected %d: %s", w.Code, want, w.Body.String())
+		}
+		if want != 200 {
+			return nil
+		}
+		return decodeResponse(t, w)["data"].(map[string]any)
+	}
+	label := gin.H{"name": "Bananas, raw", "quantity": 100, "unit": "g", "nutrition": gin.H{"calories": 89, "protein": 1.09, "fat": 0.33, "carbs": 22.84, "fiber": 2.6}}
+	save("banana", 0, "banana", gin.H{}, 400)
+	save("banana", 0, "unrelated", label, 400)
+	result := save("banana", 0, "banana", label, 200)
+	if result["nutrition_per_serving"].(map[string]any)["calories"] != 111.25 {
+		t.Fatal(result)
+	}
+	save("banana", 1, "banana", label, 200)
+	save("new", 1, "new", label, 409)
+	if request(uid, "product", "new", nil, 0, 200)["body"] != nil {
+		t.Fatal("stale edit left an orphan")
+	}
+	label["quantity"] = 50
+	save("banana", 2, "banana", label, 409)
+	if request(uid, "product", "banana", nil, 0, 200)["revision"] != float64(1) {
+		t.Fatal("existing label was changed")
+	}
+	label["unit"] = "ml"
+	save("wrong", 2, "wrong", label, 400)
+	if request(uid, "product", "wrong", nil, 0, 200)["body"] != nil {
+		t.Fatal("invalid link persisted")
+	}
+}
