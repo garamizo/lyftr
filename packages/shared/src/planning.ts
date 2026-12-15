@@ -6,6 +6,7 @@ export const PLANNER_TABS = ['Menu', 'Shopping', 'Prep', 'Kitchen', 'Household']
 export type PlannerTab = (typeof PLANNER_TABS)[number]
 
 export type Household = { owner_id: number; is_owner: boolean; guests: number }
+type MealNutrition = { calories: number; protein: number; carbs: number; fat: number; fiber: number }
 export type PlannedMeal = {
   day: string
   dish: string
@@ -13,7 +14,7 @@ export type PlannedMeal = {
   slot: 'breakfast' | 'lunch' | 'dinner'
   source: 'cook' | 'leftovers' | 'assembly' | 'freezer' | 'provided' | 'out'
   recipe_key?: string | null
-  nutrition?: { calories: number; protein: number; carbs: number; fat: number; fiber: number } | null
+  nutrition?: MealNutrition | null
 }
 export type Plan = {
   monday: string
@@ -23,13 +24,39 @@ export type Plan = {
   prep: { day: string; time: string; task: string; done: boolean }[]
   notes: string
 }
-export type PlanRecord = { revision: number; body: Plan | null }
+export type PlanRecord = {
+  revision: number
+  body: Plan | null
+  meal_nutrition?: Record<number, MealNutrition>
+}
+
+// These portions are for display and diary logging. Keep record.body editable
+// without turning a live recipe calculation into a manual nutrition override.
+export function menuMeals(record?: PlanRecord): PlannedMeal[] {
+  return record?.body?.meals.map((meal, i) => {
+    const calculated = record.meal_nutrition?.[i]
+    return !meal.nutrition && calculated ? { ...meal, nutrition: calculated } : meal
+  }) ?? []
+}
+
+export const nutritionSummary = (n: MealNutrition) =>
+  `${n.calories} kcal · ${n.protein} g protein · ${n.carbs} g carbs · ${n.fat} g fat · ${n.fiber} g fiber`
+
+
 export type Credential = 'reader' | 'writer' | 'invite'
-export type PlanSection = 'stock' | 'recipe' | 'cooking'
-type Ingredient = { name: string; quantity: number; unit: string }
+export type PlanSection = 'product' | 'stock' | 'recipe' | 'cooking'
+type Ingredient = { name: string; quantity: number; unit: string; product_key?: string | null }
 export type Pantry = {
+  product: { key: string; name: string; quantity: number; unit: string; nutrition: MealNutrition }
   stock: Ingredient & { location: string; as_of: string; notes: string }
-  recipe: { name: string; servings: number; ingredients: Ingredient[]; instructions: string }
+  recipe: {
+    key: string
+    name: string
+    servings: number
+    ingredients: Ingredient[]
+    instructions: string
+    nutrition_per_serving?: MealNutrition
+  }
   cooking: { dish: string; day: string; servings: number; cook: string; notes: string }
 }
 
@@ -93,12 +120,17 @@ export const createPlanningAPI = (api: AxiosInstance) => ({
       .put<{ data: PlanRecord }>(`/planning/${owner}/week/${body.monday}`, { body, expected_revision: revision })
       .then((r) => r.data.data),
   async list<K extends PlanSection>(owner: number, kind: K) {
+    type Entry = { key: string; body: Omit<Pantry[K], 'key' | 'nutrition_per_serving'>; nutrition_per_serving?: MealNutrition }
     const items: Pantry[K][] = []
     let offset: number | null = 0
     do {
-      const { data }: { data: { data: { records: { body: Pantry[K] }[]; next_offset: number | null } } } =
+      const { data }: { data: { data: { records: Entry[]; next_offset: number | null } } } =
         await api.get(`/planning/${owner}/${kind}`, { params: { offset, limit: 100 } })
-      items.push(...data.data.records.map((r) => r.body))
+      for (const { key, body, nutrition_per_serving } of data.data.records) {
+        const item = kind === 'recipe' ? { ...body, key, nutrition_per_serving } :
+          kind === 'product' ? { ...body, key } : body
+        items.push(item as Pantry[K])
+      }
       offset = data.data.next_offset
     } while (offset !== null)
     return items

@@ -985,4 +985,23 @@ CREATE TABLE IF NOT EXISTS meal_records (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY(owner_id,kind,key)
 );
+
+-- Products share the household revision protocol. Keep a single canonical label
+-- and expose typed columns for quantity and nutrition queries.
+CREATE TABLE IF NOT EXISTS meal_products (
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  body TEXT NOT NULL CHECK (json_valid(body)),
+  name TEXT GENERATED ALWAYS AS (json_extract(body,'$.name')) NOT NULL,
+  quantity REAL GENERATED ALWAYS AS (json_extract(body,'$.quantity')) NOT NULL CHECK (quantity > 0),
+  unit TEXT GENERATED ALWAYS AS (json_extract(body,'$.unit')) NOT NULL,
+  calories REAL GENERATED ALWAYS AS (json_extract(body,'$.nutrition.calories')) NOT NULL CHECK (calories >= 0),
+  protein REAL GENERATED ALWAYS AS (json_extract(body,'$.nutrition.protein')) NOT NULL CHECK (protein >= 0),
+  carbs REAL GENERATED ALWAYS AS (json_extract(body,'$.nutrition.carbs')) NOT NULL CHECK (carbs >= 0),
+  fat REAL GENERATED ALWAYS AS (json_extract(body,'$.nutrition.fat')) NOT NULL CHECK (fat >= 0),
+  fiber REAL GENERATED ALWAYS AS (json_extract(body,'$.nutrition.fiber')) NOT NULL CHECK (fiber >= 0),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY(owner_id,key)
+);
 `

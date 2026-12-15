@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addDays, format } from 'date-fns'
 import { ChevronLeft, ChevronRight, Users, RefreshCw } from 'lucide-react'
@@ -10,6 +10,8 @@ import {
   useMealPlan,
   type Credential,
   type Pantry,
+  usePlannerKitchen,
+  nutritionSummary,
   type PlannedMeal,
   type PlannerTab,
 } from '@lyftr/shared'
@@ -85,7 +87,7 @@ export default function Planner() {
                   {display(day)} {todayStr() === day && <span className="text-sm text-brand-500"> · Today</span>}
                 </h2>
                 {!plan.meals.some((m) => m.day === day) && <p className="text-sm text-tx-muted">Open</p>}
-                {plan.meals
+                {state.menu
                   .filter((m) => m.day === day)
                   .map((m, i) => (
                     <div
@@ -99,7 +101,7 @@ export default function Planner() {
                         <p className="font-semibold">{m.dish}</p>
                         <div className="text-sm text-tx-secondary">
                           {m.diners.join(', ')}
-                          {m.nutrition ? ` · ${m.nutrition.calories} kcal per serving` : ''}
+                          {m.nutrition && <p>Per serving · {nutritionSummary(m.nutrition)}</p>}
                         </div>
                       </div>
                       {m.nutrition && (
@@ -180,7 +182,10 @@ export default function Planner() {
 }
 
 function MealForm({ state, days }: { state: PlannerState; days: string[] }) {
-  const { plan, monday, busy } = state
+  const { plan, monday, busy, recipes } = state
+  const [recipeKey, setRecipeKey] = useState('')
+  const [dish, setDish] = useState('')
+  const recipe = recipes?.find((r) => r.key === recipeKey)
   return (
     <details className="card p-4" open={!plan || undefined}>
       <summary className="cursor-pointer font-semibold">Add a meal</summary>
@@ -200,6 +205,7 @@ function MealForm({ state, days }: { state: PlannerState; days: string[] }) {
               .split(',')
               .map((s) => s.trim()),
           }
+          if (recipe) m.recipe_key = recipe.key
           if (value('calories'))
             m.nutrition = {
               calories: Number(value('calories')),
@@ -218,9 +224,26 @@ function MealForm({ state, days }: { state: PlannerState; days: string[] }) {
             <input className="input" required name="cook" maxLength={160} />
           </label>
         )}
+        {!recipes ? (
+          <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={state.loadRecipes}>
+            Choose a saved recipe
+          </button>
+        ) : !recipes.length ? <p className="text-tx-secondary text-sm">No saved recipes yet.</p> : (
+          <label className="label">
+            Recipe
+            <select className="input" value={recipeKey} onChange={(e) => {
+              setRecipeKey(e.target.value)
+              const selected = recipes.find((r) => r.key === e.target.value)
+              if (selected) setDish(selected.name)
+            }}>
+              <option value="">No recipe</option>
+              {recipes.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
+            </select>
+          </label>
+        )}
         <label className="label">
           Dish
-          <input className="input" required name="dish" maxLength={160} />
+          <input className="input" required name="dish" maxLength={160} value={dish} onChange={(e) => setDish(e.target.value)} />
         </label>
         <label className="label">
           Diners, separated by commas
@@ -252,7 +275,7 @@ function MealForm({ state, days }: { state: PlannerState; days: string[] }) {
             ))}
           </select>
         </label>
-        <PortionFields />
+        <PortionFields recipe={recipe} />
         <button disabled={busy} className="btn-primary btn-md sm:col-span-2">
           Save meal
         </button>
@@ -261,13 +284,18 @@ function MealForm({ state, days }: { state: PlannerState; days: string[] }) {
   )
 }
 
-function PortionFields() {
+function PortionFields({ recipe }: { recipe?: Pantry['recipe'] }) {
   const [enabled, setEnabled] = useState(false)
   return (
     <div className="sm:col-span-2">
+      {recipe && !enabled && (
+        <p className="text-sm text-tx-secondary mb-2">{recipe.nutrition_per_serving
+          ? 'Per serving · ' + nutritionSummary(recipe.nutrition_per_serving)
+          : 'Recipe nutrition unavailable.'}</p>
+      )}
       <label className="flex gap-2 text-sm">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Include
-        nutrition per serving for diary logging
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        {recipe ? 'Override recipe nutrition' : 'Include nutrition per serving for diary logging'}
       </label>
       {enabled && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-3">
@@ -285,25 +313,7 @@ function PortionFields() {
 }
 
 function Kitchen({ owner }: { owner: number }) {
-  const [items, setItems] = useState<{
-    stock: Pantry['stock'][]
-    recipes: Pantry['recipe'][]
-    history: Pantry['cooking'][]
-  }>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let active = true
-    Promise.all([api.list(owner, 'stock'), api.list(owner, 'recipe'), api.list(owner, 'cooking')])
-      .then(([stock, recipes, history]) => {
-        if (active) setItems({ stock, recipes, history })
-      })
-      .catch(() => {
-        if (active) setFailed(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [owner])
+  const { items, failed, catalogFailed, products } = usePlannerKitchen(api, owner)
   if (!items) return <p>{failed ? 'Could not load kitchen records. Reload the plan.' : 'Loading kitchen…'}</p>
   return (
     <>
@@ -315,27 +325,42 @@ function Kitchen({ owner }: { owner: number }) {
             {s.name} · {s.quantity} {s.unit}
             <span className="text-sm text-tx-secondary block">
               {s.location} · {s.as_of} {s.notes}
+              {s.product_key && <> · Product · {products.get(s.product_key) ?? s.product_key}</>}
             </span>
           </p>
         ))}
       </section>
       <section className="card p-4 space-y-2">
+        <h2 className="font-bold">Grocery products</h2>
+        {catalogFailed ? <p>Product catalog unavailable.</p> :
+          !items.product.length && <p>No product labels saved yet.</p>}
+        {items.product.map((p) => (
+          <div key={p.key}>
+            <p className="font-semibold">{p.name} · {p.quantity} {p.unit}</p>
+            <p className="text-sm text-tx-secondary">{nutritionSummary(p.nutrition)}</p>
+          </div>
+        ))}
+      </section>
+      <section className="card p-4 space-y-2">
         <h2 className="font-bold">Recipes</h2>
-        {!items.recipes.length && <p>No recipes saved yet.</p>}
-        {items.recipes.map((r, i) => (
+        {!items.recipe.length && <p>No recipes saved yet.</p>}
+        {items.recipe.map((r, i) => (
           <details key={i}>
             <summary className="cursor-pointer">
               {r.name} · {r.servings} servings
             </summary>
             <p className="my-2">{r.ingredients.map((x) => `${x.quantity} ${x.unit} ${x.name}`).join(', ')}</p>
+            <p className="text-sm text-tx-secondary">{r.nutrition_per_serving
+              ? 'Per serving · ' + nutritionSummary(r.nutrition_per_serving)
+              : 'Nutrition unavailable · Link every ingredient to a product.'}</p>
             <p className="whitespace-pre-line">{r.instructions}</p>
           </details>
         ))}
       </section>
       <section className="card p-4 space-y-2">
         <h2 className="font-bold">Cooking history</h2>
-        {!items.history.length && <p>No batches logged yet.</p>}
-        {items.history.map((h, i) => (
+        {!items.cooking.length && <p>No batches logged yet.</p>}
+        {items.cooking.map((h, i) => (
           <p key={i}>
             {h.day} · {h.dish} · {h.servings} servings · {h.cook} {h.notes}
           </p>

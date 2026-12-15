@@ -32,7 +32,7 @@ it('keeps shopping, prep, kitchen and household available before a week exists',
   expect(screen.getByText('No prep tasks this week')).toBeTruthy()
   fireEvent.press(screen.getByText('Kitchen'))
   expect(await screen.findByText('Rice')).toBeTruthy()
-  expect(list.mock.calls).toEqual([[7, 'stock'], [7, 'recipe'], [7, 'cooking']])
+  expect(list.mock.calls).toEqual([[7, 'stock'], [7, 'recipe'], [7, 'cooking'], [7, 'product']])
   fireEvent.press(screen.getByText('Household'))
   fireEvent.press(screen.getByText('New writer key'))
   expect(screen.getByText('Replace the writer key?')).toBeTruthy()
@@ -120,4 +120,25 @@ it('checks the original grocery from a sorted trip and updates only that trip’
   expect(api.save).toHaveBeenCalledWith(7, {
     ...week, shopping: [shopping[0], shopping[1], { ...milk, purchased: true }],
   }, 4)
+})
+
+it('links a saved recipe and keeps the calculated serving outside the editable meal', async () => {
+  const nutrition = { calories: 100, protein: 3, carbs: 20, fat: 1, fiber: 2 }
+  jest.spyOn(api, 'list').mockResolvedValue([{
+    key: 'porridge', name: 'Porridge', servings: 2, ingredients: [], instructions: '', nutrition_per_serving: nutrition,
+  }])
+  jest.mocked(api.save).mockImplementation(async (_, body) => ({ body, revision: 1, meal_nutrition: { 0: nutrition } }))
+  render(<MealPlan />)
+  fireEvent.press(await screen.findByText('Add a meal'))
+  fireEvent.press(screen.getByText('Choose a saved recipe'))
+  fireEvent.press(await screen.findByText('Porridge'))
+  expect(screen.getByLabelText('Dish').props.value).toBe('Porridge')
+  fireEvent.changeText(screen.getByLabelText('Cook this week'), 'A')
+  fireEvent.changeText(screen.getByLabelText('Diners'), 'A, B')
+  fireEvent.press(screen.getByText('Save meal'))
+  expect(await screen.findByText('Log to my diary')).toBeTruthy()
+  expect(screen.getByText(/Per serving · 100 kcal/)).toBeTruthy()
+  const saved = jest.mocked(api.save).mock.calls[0][1].meals[0]
+  expect(saved.recipe_key).toBe('porridge')
+  expect(saved.nutrition).toBeUndefined()
 })

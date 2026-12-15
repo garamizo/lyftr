@@ -3,7 +3,7 @@ import { ScrollView, View, Pressable } from 'react-native'
 import { router } from 'expo-router'
 import { addDays, format } from 'date-fns'
 import { ChevronLeft, ChevronRight, ListChecks, RefreshCw, ShoppingBasket, Square, SquareCheck, Utensils } from 'lucide-react-native'
-import { PLANNER_TABS, dayToLocalDate, groupShoppingList, useMealPlan, type PlannerTab } from '@lyftr/shared'
+import { PLANNER_TABS, dayToLocalDate, groupShoppingList, nutritionSummary, useMealPlan, type PlannerTab } from '@lyftr/shared'
 import { Alert, AppText, Button, Card, EmptyState, IconButton, PageHeader, Screen } from '../../../src/components/ui'
 import { useTheme } from '../../../src/theme/useTheme'
 import { client } from '../../../src/lib/lyftr'
@@ -67,7 +67,7 @@ export default function MealPlan() {
                 subtitle="Add a meal or check Kitchen to see what’s in stock." />
             )}
             {plan && days.map((day) => {
-              const meals = plan.meals.filter((m) => m.day === day)
+              const meals = state.menu.filter((m) => m.day === day)
               return (
                 <Card key={day} className="gap-3">
                   <AppText variant="heading">{display(day)}</AppText>
@@ -79,11 +79,12 @@ export default function MealPlan() {
                       </AppText>
                       <AppText variant="bodySemibold">{m.dish}</AppText>
                       <AppText color="secondary">{m.diners.join(', ')}</AppText>
+                      {m.nutrition && <AppText variant="caption">Per serving · {nutritionSummary(m.nutrition)}</AppText>}
                       {m.nutrition && (
                         <Button
                           variant="secondary"
                           disabled={busy || wasLogged(m)}
-                          title={wasLogged(m) ? 'Logged' : `Log to my diary · ${m.nutrition.calories} kcal`}
+                          title={wasLogged(m) ? 'Logged' : 'Log to my diary'}
                           onPress={() => log(m)}
                         />
                       )}

@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+
+	"github.com/Cawlumm/lyftr-backend/models"
 )
 
 type MealStore struct{ db *sql.DB }
@@ -18,10 +20,12 @@ type Household struct {
 }
 
 type MealRecord struct {
-	Key      string          `json:"key"`
-	Body     json.RawMessage `json:"body"`
-	Revision int64           `json:"revision"`
-	Updated  string          `json:"updated_at,omitempty"`
+	PerServing    *models.Portion         `json:"nutrition_per_serving,omitempty"`
+	MealNutrition map[int]*models.Portion `json:"meal_nutrition,omitempty"`
+	Key           string                  `json:"key"`
+	Body          json.RawMessage         `json:"body"`
+	Revision      int64                   `json:"revision"`
+	Updated       string                  `json:"updated_at,omitempty"`
 }
 
 var ErrHousehold = errors.New("household membership conflict")
@@ -108,34 +112,84 @@ func scanMeal(row interface{ Scan(...any) error }) (MealRecord, error) {
 }
 
 func (s *MealStore) Get(owner int64, kind, key string) (MealRecord, error) {
-	return scanMeal(s.db.QueryRow(`SELECT key,body,revision,updated_at FROM meal_records
+	if kind == "product" {
+		return scanMeal(s.db.QueryRow("SELECT key,body,revision,updated_at FROM meal_products WHERE owner_id=? AND key=?", owner, key))
+	}
+	return inTx(s.db, func(tx *sql.Tx) (MealRecord, error) {
+		r, err := scanMeal(tx.QueryRow(`SELECT key,body,revision,updated_at FROM meal_records
  WHERE owner_id=? AND kind=? AND key=?`, owner, kind, key))
+		if err != nil {
+			return MealRecord{}, err
+		}
+		err = catalog(tx, owner).enrich(kind, &r)
+		return r, err
+	})
 }
 
 func (s *MealStore) Save(owner int64, kind, key string, body json.RawMessage, expected int64) (MealRecord, error) {
-	if expected == 0 {
-		return scanMeal(s.db.QueryRow(`INSERT INTO meal_records(owner_id,kind,key,body) VALUES(?,?,?,?)
+	return inTx(s.db, func(tx *sql.Tx) (MealRecord, error) {
+		c := catalog(tx, owner)
+		if kind == "product" {
+			return c.saveProduct(key, body, expected)
+		}
+		var r MealRecord
+		var err error
+		if expected == 0 {
+			r, err = scanMeal(tx.QueryRow(`INSERT INTO meal_records(owner_id,kind,key,body) VALUES(?,?,?,?)
  ON CONFLICT DO NOTHING RETURNING key,body,revision,updated_at`, owner, kind, key, string(body)))
-	}
-	return scanMeal(s.db.QueryRow(`UPDATE meal_records SET body=?,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		} else {
+			r, err = scanMeal(tx.QueryRow(`UPDATE meal_records SET body=?,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
  WHERE owner_id=? AND kind=? AND key=? AND revision=? RETURNING key,body,revision,updated_at`, string(body), owner, kind, key, expected))
+		}
+		if err != nil {
+			return MealRecord{}, err
+		}
+		if kind == "stock" {
+			var stock models.Stock
+			if err := json.Unmarshal(body, &stock); err != nil {
+				return MealRecord{}, err
+			}
+			return r, c.link(stock.ProductKey, stock.Unit)
+		}
+		err = c.enrich(kind, &r)
+		return r, err
+	})
 }
 
 func (s *MealStore) List(owner int64, kind, query string, limit, offset int) ([]MealRecord, error) {
-	rows, err := s.db.Query(`SELECT key,body,revision,updated_at FROM meal_records
+	return inTx(s.db, func(tx *sql.Tx) ([]MealRecord, error) {
+		var rows *sql.Rows
+		var err error
+		if kind == "product" {
+			rows, err = tx.Query(`SELECT key,body,revision,updated_at FROM meal_products
+             WHERE owner_id=? AND (instr(lower(name),lower(?))>0 OR instr(key,lower(?))>0)
+             ORDER BY name COLLATE NOCASE,key LIMIT ? OFFSET ?`, owner, query, query, limit, offset)
+		} else {
+			rows, err = tx.Query(`SELECT key,body,revision,updated_at FROM meal_records
  WHERE owner_id=? AND kind=? AND instr(lower(body),lower(?))>0
  ORDER BY json_extract(body,'$.day') DESC,key LIMIT ? OFFSET ?`, owner, kind, query, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []MealRecord{}
-	for rows.Next() {
-		r, err := scanMeal(rows)
+		}
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+		defer rows.Close()
+		out := []MealRecord{}
+		for rows.Next() {
+			r, err := scanMeal(rows)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, r)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		c := catalog(tx, owner)
+		for i := range out {
+			if err := c.enrich(kind, &out[i]); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	})
 }

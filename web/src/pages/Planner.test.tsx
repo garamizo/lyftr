@@ -6,7 +6,7 @@ import { planningAPI } from '../services/api'
 import Planner from './Planner'
 
 vi.mock('../services/api', () => ({
-  planningAPI: { household: vi.fn(), week: vi.fn(), save: vi.fn() },
+  planningAPI: { household: vi.fn(), week: vi.fn(), save: vi.fn(), list: vi.fn() },
   foodAPI: {},
 }))
 
@@ -32,4 +32,25 @@ it('shows trips and departments in order and unchecks the right grocery', async 
   expect(planningAPI.save).toHaveBeenCalledWith(7, {
     ...week, shopping: [shopping[0], { ...pear, purchased: false }, shopping[2]],
   }, 4)
+})
+
+it('shows the product label and recipe serving separately from inventory balances', async () => {
+  const nutrition = { calories: 100, protein: 3, carbs: 20, fat: 1, fiber: 2 }
+  const ingredient = { product_key: 'oats', quantity: 80, unit: 'g', name: 'Oats' }
+  vi.mocked(planningAPI.household).mockResolvedValue({ owner_id: 7, is_owner: true, guests: 0 })
+  vi.mocked(planningAPI.week).mockResolvedValue({ body: null, revision: 0 })
+  vi.mocked(planningAPI.list)
+    .mockResolvedValueOnce([{ ...ingredient, quantity: 500, location: 'pantry', notes: '', as_of: '2026-12-14' }])
+    .mockResolvedValueOnce([{
+      key: 'bowl', name: 'Bowl', servings: 2, instructions: '', ingredients: [ingredient], nutrition_per_serving: nutrition,
+    }])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ key: 'oats', name: 'Rolled oats', quantity: 40, unit: 'g', nutrition }])
+  render(<MemoryRouter><Planner /></MemoryRouter>)
+  await screen.findByText(/Start with a dish/)
+  fireEvent.click(screen.getByRole('button', { name: 'Kitchen' }))
+  expect(await screen.findByText('Rolled oats · 40 g')).toBeTruthy()
+  expect(screen.getByText(/Oats · 500 g/)).toBeTruthy()
+  expect(screen.getByText('80 g Oats')).toBeTruthy()
+  expect(screen.getByText(/Per serving · 100 kcal/)).toBeTruthy()
 })

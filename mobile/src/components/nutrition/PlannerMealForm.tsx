@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { format } from 'date-fns'
-import { dayToLocalDate, todayStr, type PlannedMeal, type useMealPlan } from '@lyftr/shared'
+import { dayToLocalDate, nutritionSummary, todayStr, type PlannedMeal, type useMealPlan } from '@lyftr/shared'
 import { AppText, Button, Card, Field, Toggle } from '../ui'
 import { PlannerChoices } from './PlannerChoices'
 
@@ -19,6 +19,8 @@ export function PlannerMealForm({ state, days }: Props) {
   const { plan, monday, busy, save } = state
   const [adding, setAdding] = useState(false)
   const [cook, setCook] = useState('')
+  const [recipeKey, setRecipeKey] = useState('')
+  const recipe = state.recipes?.find((r) => r.key === recipeKey)
   const [dish, setDish] = useState('')
   const [names, setNames] = useState('')
   const [day, setDay] = useState(() => days.includes(todayStr()) ? todayStr() : monday)
@@ -40,6 +42,7 @@ export function PlannerMealForm({ state, days }: Props) {
   async function submit() {
     if (invalid) return
     const meal: PlannedMeal = { day, slot, source, dish: dish.trim(), diners }
+    if (recipe) meal.recipe_key = recipe.key
     if (include) {
       const number = (key: typeof nutrients[number]) => Number(values[key].replace(',', '.'))
       meal.nutrition = {
@@ -58,6 +61,22 @@ export function PlannerMealForm({ state, days }: Props) {
         <Field label="Cook this week" accessibilityLabel="Cook this week" maxLength={160}
           value={cook} onChangeText={setCook} editable={!busy} />
       )}
+      {!state.recipes ? (
+        <Button title="Choose a saved recipe" variant="secondary" onPress={state.loadRecipes} disabled={busy} />
+      ) : !state.recipes.length ? <AppText variant="caption">No saved recipes yet.</AppText> : (
+        <PlannerChoices options={['', ...state.recipes.map((r) => r.key)]} value={recipeKey} disabled={busy}
+          label={(key) => state.recipes?.find((r) => r.key === key)?.name ?? 'No recipe'}
+          onChange={(key) => {
+            setRecipeKey(key)
+            const selected = state.recipes?.find((r) => r.key === key)
+            if (selected) setDish(selected.name)
+          }} />
+      )}
+      {recipe && !include && (
+        <AppText variant="caption">{recipe.nutrition_per_serving
+          ? 'Per serving · ' + nutritionSummary(recipe.nutrition_per_serving)
+          : 'Recipe nutrition unavailable.'}</AppText>
+      )}
       <Field label="Dish" accessibilityLabel="Dish" maxLength={160} value={dish} onChangeText={setDish} editable={!busy} />
       <Field label="Diners, separated by commas" accessibilityLabel="Diners" value={names}
         editable={!busy} onChangeText={setNames} error={
@@ -73,7 +92,7 @@ export function PlannerMealForm({ state, days }: Props) {
       <AppText variant="label">Source</AppText>
       <PlannerChoices options={sources} value={source} onChange={setSource} label={capitalize} disabled={busy} />
       <View className="flex-row items-center gap-2">
-        <AppText className="flex-1">Nutrition per serving</AppText>
+        <AppText className="flex-1">{recipe ? 'Override recipe nutrition' : 'Nutrition per serving'}</AppText>
         <Toggle accessibilityLabel="Nutrition per serving" value={include} onValueChange={setInclude} disabled={busy} />
       </View>
       {include && nutrients.map((key) => (

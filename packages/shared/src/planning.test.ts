@@ -1,4 +1,4 @@
-import { createPlanningAPI, groupShoppingList, planEntry, weekOf, type PlannedMeal } from './planning'
+import { createPlanningAPI, groupShoppingList, menuMeals, planEntry, weekOf, type PlannedMeal } from './planning'
 import { instantToDay } from './utils/dateUtils'
 import type { AxiosInstance } from 'axios'
 
@@ -51,4 +51,23 @@ test('groups trips across year boundaries without merging duplicate groceries or
     },
   ])
   expect(groupShoppingList([])).toEqual([])
+})
+
+test('computed portions feed the diary without changing manual entries or the saved week', () => {
+  const nutrition = { calories: 100, protein: 3, carbs: 20, fat: 1, fiber: 2 }
+  const manual = { ...meal, nutrition: { ...nutrition, calories: 150 } }
+  const body = { monday: '2026-03-02', cook: 'A', meals: [meal, manual, meal], shopping: [], prep: [], notes: '' }
+  const menu = menuMeals({ body, revision: 1, meal_nutrition: { 0: nutrition, 1: nutrition } })
+  expect(planEntry(menu[0])).toMatchObject({ ...nutrition, servings: 1 })
+  expect(menu[1].nutrition?.calories).toBe(150)
+  expect(menu[2].nutrition).toBeUndefined()
+  expect(body.meals[0].nutrition).toBeUndefined()
+})
+
+test('keeps the recipe key and calculated portion when browsing the kitchen', async () => {
+  const nutrition = { calories: 100, protein: 3, carbs: 20, fat: 1, fiber: 2 }
+  const recipe = { key: 'stew', body: { name: 'Stew' }, nutrition_per_serving: nutrition }
+  const get = jest.fn().mockResolvedValue({ data: { data: { records: [recipe], next_offset: null } } })
+  const api = createPlanningAPI({ get } as unknown as AxiosInstance)
+  expect(await api.list(7, 'recipe')).toEqual([{ key: 'stew', name: 'Stew', nutrition_per_serving: nutrition }])
 })

@@ -122,7 +122,7 @@ func (h *Handler) mealRecord(c *gin.Context, owner int64) {
 		limit, e1 := strconv.Atoi(c.DefaultQuery("limit", "50"))
 		offset, e2 := strconv.Atoi(c.DefaultQuery("offset", "0"))
 		q := c.Query("query")
-		if e1 != nil || e2 != nil || limit < 1 || limit > 100 || offset < 0 || len(q) > 1024 || !(kind == "stock" || kind == "recipe" || kind == "week" || kind == "cooking") {
+		if e1 != nil || e2 != nil || limit < 1 || limit > 100 || offset < 0 || len(q) > 1024 || !(kind == "product" || kind == "stock" || kind == "recipe" || kind == "week" || kind == "cooking") {
 			utils.BadRequest(c, "Invalid meal record filter.")
 			return
 		}
@@ -169,6 +169,10 @@ func (h *Handler) mealRecord(c *gin.Context, owner int64) {
 		return
 	}
 	record, err := h.s.Meals.Save(owner, kind, key, body, *req.Expected)
+	if errors.Is(err, stores.ErrProductLink) {
+		utils.BadRequest(c, "Use a product in this household and a compatible unit. Use a new product key to change unit types.")
+		return
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		utils.Conflict(c, "Revision conflict. Reload the latest record.")
 		return

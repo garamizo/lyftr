@@ -1,28 +1,11 @@
-import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { BookOpen, CookingPot, Refrigerator } from 'lucide-react-native'
-import type { Pantry } from '@lyftr/shared'
+import { nutritionSummary, usePlannerKitchen } from '@lyftr/shared'
 import { client } from '../../lib/lyftr'
 import { Alert, AppText, Card, EmptyState } from '../ui'
 
-type Kitchen = { [K in keyof Pantry]: Pantry[K][] }
-
 export function PlannerKitchen({ owner }: { owner: number }) {
-  const [items, setItems] = useState<Kitchen>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let active = true
-    const api = client.planningAPI
-    Promise.all([api.list(owner, 'stock'), api.list(owner, 'recipe'), api.list(owner, 'cooking')])
-      .then(([stock, recipe, cooking]) => {
-        if (active) setItems({ stock, recipe, cooking })
-      })
-      .catch(() => {
-        if (active) setFailed(true)
-      })
-    return () => { active = false }
-  }, [owner])
-
+  const { items, failed, catalogFailed, products } = usePlannerKitchen(client.planningAPI, owner)
   if (failed) return <Alert variant="error">Couldn’t load the kitchen. Reload the plan to retry.</Alert>
   if (!items) return <AppText color="muted">Loading kitchen…</AppText>
   return (
@@ -34,7 +17,21 @@ export function PlannerKitchen({ owner }: { owner: number }) {
           <View key={i} className="gap-1 border-t border-surface-border pt-3">
             <AppText variant="bodySemibold">{item.name}</AppText>
             <AppText>{item.quantity} {item.unit} · {item.location}</AppText>
+            {item.product_key && (
+              <AppText variant="caption">Product · {products.get(item.product_key) ?? item.product_key}</AppText>
+            )}
             <AppText variant="caption">As of {item.as_of}{item.notes ? ' · ' + item.notes : ''}</AppText>
+          </View>
+        ))}
+      </Card>
+      <Card className="gap-3">
+        <AppText variant="heading">Grocery products</AppText>
+        {catalogFailed ? <AppText>Product catalog unavailable.</AppText> :
+          !items.product.length && <AppText color="secondary">No product labels saved yet.</AppText>}
+        {items.product.map((p) => (
+          <View key={p.key} className="gap-1 border-t border-surface-border pt-3">
+            <AppText variant="bodySemibold">{p.name} · {p.quantity} {p.unit}</AppText>
+            <AppText variant="caption">{nutritionSummary(p.nutrition)}</AppText>
           </View>
         ))}
       </Card>
@@ -46,6 +43,11 @@ export function PlannerKitchen({ owner }: { owner: number }) {
             <AppText variant="bodySemibold">{recipe.name} · {recipe.servings} servings</AppText>
             <AppText color="secondary">
               {recipe.ingredients.map((item) => `${item.quantity} ${item.unit} ${item.name}`).join(', ')}
+            </AppText>
+            <AppText variant="caption">
+              {recipe.nutrition_per_serving
+                ? 'Per serving · ' + nutritionSummary(recipe.nutrition_per_serving)
+                : 'Nutrition unavailable · Link every ingredient to a product.'}
             </AppText>
             {recipe.instructions ? <AppText>{recipe.instructions}</AppText> : null}
           </View>

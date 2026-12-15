@@ -15,19 +15,24 @@ type Ingredient struct {
 	Unit     string  `json:"unit"`
 	Quantity float64 `json:"quantity"`
 }
+type RecipeIngredient struct {
+	Ingredient
+	ProductKey *string `json:"product_key,omitempty"`
+}
 type Recipe struct {
-	Name         string       `json:"name"`
-	Servings     int          `json:"servings"`
-	Ingredients  []Ingredient `json:"ingredients"`
-	Instructions string       `json:"instructions"`
+	Name         string             `json:"name"`
+	Servings     int                `json:"servings"`
+	Ingredients  []RecipeIngredient `json:"ingredients"`
+	Instructions string             `json:"instructions"`
 }
 type Stock struct {
-	Name     string   `json:"name"`
-	Unit     string   `json:"unit"`
-	Quantity *float64 `json:"quantity"`
-	Location string   `json:"location"`
-	AsOf     string   `json:"as_of"`
-	Notes    string   `json:"notes"`
+	ProductKey *string  `json:"product_key,omitempty"`
+	Name       string   `json:"name"`
+	Unit       string   `json:"unit"`
+	Quantity   *float64 `json:"quantity"`
+	Location   string   `json:"location"`
+	AsOf       string   `json:"as_of"`
+	Notes      string   `json:"notes"`
 }
 type Cooking struct {
 	Day       string  `json:"day"`
@@ -81,12 +86,12 @@ func ValidMealKey(kind, key string) bool {
 		d, err := time.Parse(time.DateOnly, key)
 		return err == nil && d.Weekday() == time.Monday && d.Year() > 0
 	}
-	return (kind == "recipe" || kind == "stock" || kind == "cooking") && mealKey.MatchString(key)
+	return (kind == "product" || kind == "recipe" || kind == "stock" || kind == "cooking") && mealKey.MatchString(key)
 }
 func validLabel(s string) bool      { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 160 }
 func validNote(s string) bool       { return utf8.RuneCountInString(s) <= 4000 }
 func validDay(s string) bool        { d, e := time.Parse(time.DateOnly, s); return e == nil && d.Year() > 0 }
-func validRecipeKey(k *string) bool { return k == nil || mealKey.MatchString(*k) }
+func validReference(k *string) bool { return k == nil || mealKey.MatchString(*k) }
 func (i Ingredient) valid() bool    { return validLabel(i.Name) && validLabel(i.Unit) && i.Quantity > 0 }
 func (p *Portion) valid() bool {
 	if p == nil {
@@ -110,7 +115,7 @@ func (w *Week) valid(key string) bool {
 	}
 	occupied := map[[3]string]bool{}
 	for _, m := range w.Meals {
-		if !inRange(m.Day, 0) || !validLabel(m.Dish) || len(m.Diners) < 1 || len(m.Diners) > 20 || !validRecipeKey(m.RecipeKey) || !m.Nutrition.valid() {
+		if !inRange(m.Day, 0) || !validLabel(m.Dish) || len(m.Diners) < 1 || len(m.Diners) > 20 || !validReference(m.RecipeKey) || !m.Nutrition.valid() {
 			return false
 		}
 		switch m.Slot {
@@ -159,9 +164,14 @@ func MealBody(kind, key string, body json.RawMessage) (json.RawMessage, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	switch kind {
+	case "product":
+		var p Product
+		if dec.Decode(&p) == nil && p.validProduct() {
+			return json.Marshal(p)
+		}
 	case "stock":
 		var s Stock
-		if dec.Decode(&s) != nil || !validLabel(s.Name) || !validLabel(s.Unit) || s.Quantity == nil || *s.Quantity < 0 || !validDay(s.AsOf) || !validNote(s.Notes) {
+		if dec.Decode(&s) != nil || !validReference(s.ProductKey) || !validLabel(s.Name) || !validLabel(s.Unit) || s.Quantity == nil || *s.Quantity < 0 || !validDay(s.AsOf) || !validNote(s.Notes) {
 			return nil, invalid
 		}
 		switch s.Location {
@@ -174,14 +184,14 @@ func MealBody(kind, key string, body json.RawMessage) (json.RawMessage, error) {
 			return nil, invalid
 		}
 		for _, i := range r.Ingredients {
-			if !i.valid() {
+			if !i.valid() || !validReference(i.ProductKey) {
 				return nil, invalid
 			}
 		}
 		return json.Marshal(r)
 	case "cooking":
 		var b Cooking
-		if dec.Decode(&b) == nil && validLabel(b.Cook) && validLabel(b.Dish) && b.Servings > 0 && b.Servings <= 1000 && validDay(b.Day) && validRecipeKey(b.RecipeKey) && validNote(b.Notes) {
+		if dec.Decode(&b) == nil && validLabel(b.Cook) && validLabel(b.Dish) && b.Servings > 0 && b.Servings <= 1000 && validDay(b.Day) && validReference(b.RecipeKey) && validNote(b.Notes) {
 			return json.Marshal(b)
 		}
 	case "week":
