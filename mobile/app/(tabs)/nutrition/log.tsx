@@ -1,3 +1,4 @@
+import { MealOption } from '../../../src/components/nutrition/MealOption'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -7,7 +8,8 @@ import {
 } from 'lucide-react-native'
 import {
   useAsyncAction, dayToInstant, entryDay, todayStr,
-  type FoodSearchResult,
+  type FoodSearchResult, type FoodTab, foodTabs, foodSources, useFoodLibrary, useLogQuantity,
+  apiErrorMessage, entryToResult, isNotFound, savedToResult, scaleServing, useFavorites,
 } from '@lyftr/shared'
 import {
   Alert, AppText, Button, Card, DateInput, ErrorState, IconButton, Label, NumberField,
@@ -21,18 +23,11 @@ import {
 } from '../../../src/components/nutrition/nutritionMeta'
 import { client } from '../../../src/lib/lyftr'
 import { useTheme } from '../../../src/theme/useTheme'
-import { apiErrorMessage, entryToResult, isNotFound, savedToResult, scaleServing, useFavorites } from '@lyftr/shared'
 
 type Phase = 'search' | 'detail' | 'scan'
-type SearchTab = 'recent' | 'myfoods' | 'all'
+
 
 const hSelect = () => Haptics.selectionAsync().catch(() => {})
-
-const TAB_OPTIONS = [
-  { value: 'recent', label: 'Recent' },
-  { value: 'myfoods', label: 'Favorites' },
-  { value: 'all', label: 'Search' },
-] as const
 
 // Port of web/pages/LogFood.tsx — the search / detail / scan food-logging flow.
 export default function LogFood() {
@@ -43,7 +38,7 @@ export default function LogFood() {
   const initDate = params.date ?? todayStr()
 
   const [phase, setPhase] = useState<Phase>('search')
-  const [tab, setTab] = useState<SearchTab>('recent')
+  const [tab, setTab] = useState<FoodTab>('recent')
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<FoodSearchResult[]>([])
   const [recentItems, setRecentItems] = useState<FoodSearchResult[]>([])
@@ -62,9 +57,16 @@ export default function LogFood() {
   const lookingUp = lookup !== null && lookup.error === null
 
   const [selected, setSelected] = useState<FoodSearchResult | null>(null)
-  const [servingsStr, setServingsStr] = useState('1')
+  const quantity = useLogQuantity(selected)
+  const { servings, grams, reset: resetAmount } = quantity
   const [meal, setMeal] = useState<Meal>(initMeal)
   const [date, setDate] = useState(initDate)
+  const library = useFoodLibrary(client.planningAPI, tab, date, query)
+  const changeTab = (next: FoodTab) => {
+    if (tab === 'meals' && next !== 'meals') setQuery('')
+    setTab(next)
+    if (lookup?.error) setLookup(null)
+  }
   const [pulling, setPulling] = useState(false)
 
   // Starring lives in useFavorites, shared with the diary entry screen so the rules can't
@@ -79,21 +81,17 @@ export default function LogFood() {
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Web keeps servings as a clamped number; here the field is a string buffer, so derive
-  // the numeric value (same Math.max(0.5, …||1) clamp web applies on change).
-  const servings = Math.max(0.5, Number(servingsStr) || 1)
-
-  // Edit mode: load the entry, reduce to per-serving, jump to detail.
   useEffect(() => {
     if (!editId) return
     client.foodAPI.get(editId).then((entry) => {
-      setSelected(entryToResult(entry))
-      setServingsStr(String(entry.servings || 1))
+      const item = entryToResult(entry)
+      setSelected(item)
+      resetAmount(item, entry.servings || 1)
       setMeal(entry.meal)
       setDate(entryDay(entry))
       setPhase('detail')
     }).catch((err) => setEditError(apiErrorMessage(err, "Couldn't load that entry.")))
-  }, [editId])
+  }, [editId, resetAmount])
 
   // Recent (today, deduped ≤10) + favourites.
   const loadLists = useCallback(async () => {
@@ -117,7 +115,7 @@ export default function LogFood() {
       }).catch(() => {}),
       client.savedFoodsAPI.list().then(apply(setSavedFoods)).catch(() => {}),
     ])
-  }, [])
+  }, [listEpoch, setSavedFoods])
 
   useEffect(() => { loadLists() }, [loadLists])
 
@@ -126,9 +124,10 @@ export default function LogFood() {
   // Recent, and favouriting on web changes Favorites.
   const onPullRefresh = useCallback(async () => {
     setPulling(true)
+    if (tab === 'meals') library.retry()
     await loadLists()
     setPulling(false)
-  }, [loadLists])
+  }, [loadLists, tab, library.retry])
 
   // Debounced remote search (only on the Search tab).
   useEffect(() => {
@@ -155,7 +154,7 @@ export default function LogFood() {
   const selectResult = (result: FoodSearchResult) => {
     hSelect()
     setSelected(result)
-    setServingsStr('1')
+    resetAmount(result)
     setPhase('detail')
   }
 
@@ -179,12 +178,6 @@ export default function LogFood() {
     }
   }
 
-  const stepServings = (delta: number) => {
-    hSelect()
-    const next = delta < 0 ? Math.max(0.5, +(servings - 0.5).toFixed(1)) : +(servings + 0.5).toFixed(1)
-    setServingsStr(String(next))
-  }
-
   const save = useAsyncAction(async (item: FoodSearchResult) => {
         const payload = {
           ...scaleServing(item, servings),
@@ -202,7 +195,7 @@ export default function LogFood() {
   }, 'Failed to save')
 
   const handleLog = async () => {
-    if (!selected || save.busy) return
+    if (!selected || !servings || save.busy) return
     void save.run(selected)
   }
 
@@ -294,9 +287,9 @@ export default function LogFood() {
                 <SearchField
                   autoFocus
                   loading={tab === 'all' && searching}
-                  placeholder="Search food…"
+                  placeholder={tab === 'meals' ? 'Search your meals…' : tab === 'usda' ? 'Search USDA foods…' : 'Search food…'}
                   value={query}
-                  onChangeText={(t) => { setQuery(t); if (t.trim()) setTab('all'); if (lookup?.error) setLookup(null) }}
+                  onChangeText={(t) => { setQuery(t); if (tab !== 'meals' && tab !== 'usda' && t.trim()) setTab('all'); if (lookup?.error) setLookup(null) }}
                 />
               </View>
               <Pressable
@@ -312,17 +305,20 @@ export default function LogFood() {
             </View>
 
             {/* Tabs */}
-            <SegmentedControl options={TAB_OPTIONS} value={tab} onChange={(t) => { setTab(t); if (lookup?.error) setLookup(null) }} />
+            <SegmentedControl size="sm" options={foodTabs} value={tab === 'usda' ? 'all' : tab} onChange={changeTab} />
+            {(tab === 'all' || tab === 'usda') && (
+              <SegmentedControl size="sm" options={foodSources} value={tab} onChange={changeTab} />
+            )}
 
             {/* Above the tab content, not inside one branch: the star is on every tab, so
                 a failure starring a search result has to be visible on the search tab. */}
-            {rateLimited ? (
+            {tab === 'all' && rateLimited ? (
               <View className="flex-row items-center gap-2 rounded-xl border border-warning-500/20 bg-warning-500/10 px-3.5 py-3">
                 <AlertCircle size={16} color={isDark ? brand.warningSoft : brand.warning} />
                 <AppText variant="caption" style={{ color: isDark ? brand.warningSoft : brand.warning }}>Too many requests — wait a moment and try again</AppText>
               </View>
             ) : null}
-            {searchError ? (
+            {tab === 'all' && searchError ? (
               <View className="flex-row items-center gap-2 rounded-xl border border-error-500/20 bg-error-500/10 px-3.5 py-3">
                 <AlertCircle size={16} color={isDark ? brand.errorSoft : brand.error} />
                 <AppText variant="caption" color="error">{searchError}</AppText>
@@ -359,6 +355,23 @@ export default function LogFood() {
                   </View>
                   <ChevronRight size={16} color={colors.txMuted} />
                 </Pressable>
+              ) : null}
+
+              {tab === 'meals' || tab === 'usda' ? (
+                library.error ? (
+                  <ErrorState title="Food lookup failed" message={library.error} onRetry={library.retry} />
+                ) : library.loading ? (
+                  <AppText className="p-4" color="muted">Loading…</AppText>
+                ) : tab === 'meals' ? (
+                  library.meals.length ? library.meals.map((choice,i) => (
+                    <MealOption key={JSON.stringify([choice,i])} choice={choice} onSelect={selectResult} />
+                  )) : <AppText className="p-4" color="muted">{query.trim() ? 'No matching meals.' : 'No recipes, prepared meals or menu for this week yet.'}</AppText>
+                ) : library.foods.length ? library.foods.map(item => (
+                  <FoodResultRow key={item.brand} item={item} onPress={() => selectResult(item)}
+                    favorited={!!favoriteOf(item)} onToggleFavorite={() => toggleFavorite(item)} togglingFavorite={isToggling(item)} />
+                )) : (
+                  <AppText className="p-4" color="muted">{query.trim() ? 'No USDA matches. Try fewer words.' : 'Search USDA FoodData Central by ingredient, such as rice or chicken breast. Values are per 100 g.'}</AppText>
+                )
               ) : null}
 
               {tab === 'recent' ? (
@@ -460,7 +473,7 @@ export default function LogFood() {
                         <AppText variant="body" color="muted">kcal</AppText>
                       </View>
                       {selected.serving_size ? (
-                        <AppText variant="caption" color="muted" className="mt-1">per {servings === 1 ? '' : `${servings} × `}{selected.serving_size}</AppText>
+                        <AppText variant="caption" color="muted" className="mt-1">{grams ? quantity.amount + ' g' : 'per ' + (servings === 1 ? '' : servings + ' × ') + selected.serving_size}</AppText>
                       ) : null}
                     </View>
                     {pro + carb + fat_ > 0 ? (
@@ -507,21 +520,21 @@ export default function LogFood() {
               {/* Servings */}
               <Card className="gap-3">
                 <View className="flex-row items-baseline gap-2">
-                  <Label>Servings</Label>
-                  {selected.serving_size ? <AppText variant="caption" color="muted">({selected.serving_size} each)</AppText> : null}
+                  <Label>{grams ? 'Weight (g)' : 'Servings'}</Label>
+                  {!grams && selected.serving_size ? <AppText variant="caption" color="muted">({selected.serving_size} each)</AppText> : null}
                 </View>
                 <View className="flex-row items-center gap-3">
-                  <IconButton icon={Minus} variant="secondary" size="lg" label="Decrease servings" onPress={() => stepServings(-0.5)} />
+                  <IconButton icon={Minus} variant="secondary" size="lg" label={grams ? 'Decrease weight' : 'Decrease servings'} onPress={() => { hSelect(); quantity.step(-1) }} />
                   <View className="flex-1">
                     <NumberField
                       inputMode="decimal"
-                      value={servingsStr}
-                      onChange={setServingsStr}
-                      accessibilityLabel="Servings"
+                      value={quantity.amount}
+                      onChange={quantity.setAmount}
+                      accessibilityLabel={grams ? 'Weight (g)' : 'Servings'}
                       inputAccessoryViewID={NUMERIC_ACCESSORY_ID}
                     />
                   </View>
-                  <IconButton icon={Plus} variant="secondary" size="lg" label="Increase servings" onPress={() => stepServings(0.5)} />
+                  <IconButton icon={Plus} variant="secondary" size="lg" label={grams ? 'Increase weight' : 'Increase servings'} onPress={() => { hSelect(); quantity.step(1) }} />
                 </View>
               </Card>
 
@@ -562,7 +575,7 @@ export default function LogFood() {
               title={save.busy ? 'Saving…' : editId ? 'Save Changes' : 'Log Food'}
               onPress={handleLog}
               loading={save.busy}
-              disabled={save.busy}
+              disabled={save.busy || !servings}
             />
           </View>
           <NumericKeyboardAccessory />

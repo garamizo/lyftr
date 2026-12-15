@@ -1,3 +1,4 @@
+import MealOption from '../components/MealOption'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -5,8 +6,8 @@ import {
   Star, AlertCircle, Utensils, Zap,
   Coffee, Sun, Moon, Cookie, ChevronRight,
 } from 'lucide-react'
-import { foodAPI, savedFoodsAPI } from '../services/api'
-import { apiErrorMessage, isNotFound, useAsyncAction, todayStr, dayToInstant, entryDay, MACRO_COLORS, types, entryToResult, savedToResult, scaleServing, useFavorites } from '@lyftr/shared'
+import { foodAPI, savedFoodsAPI, planningAPI } from '../services/api'
+import { foodTabs, foodSources, useFoodLibrary, useLogQuantity, type FoodTab, apiErrorMessage, isNotFound, useAsyncAction, todayStr, dayToInstant, entryDay, MACRO_COLORS, types, entryToResult, savedToResult, scaleServing, useFavorites } from '@lyftr/shared'
 import { ErrorState, ListError } from '../components/ui'
 import BarcodeScanner from '../components/BarcodeScanner'
 import BarcodeLookup from '../components/BarcodeLookup'
@@ -16,7 +17,7 @@ import SegmentedControl from '../components/ui/SegmentedControl'
 import DateInput from '../components/ui/DateInput'
 
 type Phase = 'search' | 'detail' | 'scan'
-type SearchTab = 'recent' | 'myfoods' | 'all'
+
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 const MEAL_LABELS: Record<string, string> = {
@@ -106,7 +107,7 @@ export default function LogFood() {
   const initDate = searchParams.get('date') ?? todayStr()
 
   const [phase, setPhase] = useState<Phase>('search')
-  const [tab, setTab] = useState<SearchTab>('recent')
+  const [tab, setTab] = useState<FoodTab>('recent')
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<types.FoodSearchResult[]>([])
   const [recentItems, setRecentItems] = useState<types.FoodSearchResult[]>([])
@@ -130,9 +131,16 @@ export default function LogFood() {
   const lookingUp = lookup !== null && lookup.error === null
 
   const [selected, setSelected] = useState<types.FoodSearchResult | null>(null)
-  const [servings, setServings] = useState(1)
+  const quantity = useLogQuantity(selected)
+  const { servings, grams, reset: resetAmount } = quantity
   const [meal, setMeal] = useState<types.FoodLog['meal']>(initMeal)
   const [date, setDate] = useState(initDate)
+  const library = useFoodLibrary(planningAPI, tab, date, query)
+  const changeTab = (next: FoodTab) => {
+    if (tab === 'meals' && next !== 'meals') setQuery('')
+    setTab(next)
+    if (lookup?.error) setLookup(null)
+  }
 
   const [editError, setEditError] = useState<string | null>(null)
   const [editRetry, setEditRetry] = useState(0)
@@ -143,13 +151,14 @@ export default function LogFood() {
   useEffect(() => {
     if (!editId) return
     foodAPI.get(editId).then(entry => {
-      setSelected(entryToResult(entry))
-      setServings(entry.servings || 1)
+      const item = entryToResult(entry)
+      setSelected(item)
+      resetAmount(item, entry.servings || 1)
       setMeal(entry.meal)
       setDate(entryDay(entry))
       setPhase('detail')
     }).catch(err => setEditError(apiErrorMessage(err, "The server didn't say what went wrong.")))
-  }, [editId, navigate, editRetry])
+  }, [editId, navigate, editRetry, resetAmount])
 
   useEffect(() => {
     foodAPI.list(todayStr()).then(logs => {
@@ -194,7 +203,7 @@ export default function LogFood() {
 
   const selectResult = (result: types.FoodSearchResult) => {
     setSelected(result)
-    setServings(1)
+    resetAmount(result)
     setPhase('detail')
   }
 
@@ -233,7 +242,7 @@ export default function LogFood() {
   }, 'Failed to save')
 
   const handleLog = async () => {
-    if (!selected || save.busy) return
+    if (!selected || !servings || save.busy) return
     void save.run(selected)
   }
 
@@ -333,8 +342,8 @@ export default function LogFood() {
                 autoFocus
                 type="text"
                 value={query}
-                onChange={e => { setQuery(e.target.value); if (e.target.value.trim()) setTab('all'); if (lookup?.error) setLookup(null) }}
-                placeholder="Search food…"
+                onChange={e => { setQuery(e.target.value); if (tab !== 'meals' && tab !== 'usda' && e.target.value.trim()) setTab('all'); if (lookup?.error) setLookup(null) }}
+                placeholder={tab === 'meals' ? 'Search your meals…' : tab === 'usda' ? 'Search USDA foods…' : 'Search food…'}
                 className="input pl-10 pr-10 w-full h-12 text-base"
               />
               {query && (
@@ -358,23 +367,19 @@ export default function LogFood() {
           </div>
 
           {/* Tabs */}
-          <SegmentedControl
-            options={[
-              { value: 'recent', label: 'Recent' },
-              { value: 'myfoods', label: 'Favorites' },
-              { value: 'all', label: 'Search' },
-            ] as const}
-            value={tab}
-            onChange={t => { setTab(t); if (lookup?.error) setLookup(null) }}
-          />
+          <SegmentedControl size="sm" className="[&>button]:px-1" options={foodTabs}
+            value={tab === 'usda' ? 'all' : tab} onChange={changeTab} />
+          {(tab === 'all' || tab === 'usda') && (
+            <SegmentedControl size="sm" options={foodSources} value={tab} onChange={changeTab} />
+          )}
 
-          {rateLimited && (
+          {tab === 'all' && rateLimited && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-400">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               Too many requests — wait a moment and try again
             </div>
           )}
-          {searchError && (
+          {tab === 'all' && searchError && (
             <div className="flex items-center gap-2 rounded-xl border border-error-500/20 bg-error-500/10 px-3.5 py-3 text-xs text-error-400">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               {searchError}
@@ -434,6 +439,25 @@ export default function LogFood() {
                     togglingFavorite={isToggling(item)}
                   />
                 ))
+            )}
+
+            {(tab === 'meals' || tab === 'usda') && (
+              library.error ? (
+                <div className="p-4 text-sm">
+                  {library.error} <button className="btn-secondary btn-sm" onClick={library.retry}>Try again</button>
+                </div>
+              ) : library.loading ? (
+                <p className="p-4 text-sm text-tx-muted">Loading…</p>
+              ) : tab === 'meals' ? (
+                library.meals.length ? library.meals.map((choice,i) => (
+                  <MealOption key={JSON.stringify([choice,i])} choice={choice} onSelect={selectResult} />
+                )) : <p className="p-4 text-sm text-tx-muted">{query.trim() ? 'No matching meals.' : 'No recipes, prepared meals or menu for this week yet.'}</p>
+              ) : library.foods.length ? library.foods.map(item => (
+                <FoodResultRow key={item.brand} item={item} onClick={() => selectResult(item)}
+                  favorited={!!favoriteOf(item)} onToggleFavorite={() => toggleFavorite(item)} togglingFavorite={isToggling(item)} />
+              )) : (
+                <p className="p-4 text-sm text-tx-muted">{query.trim() ? 'No USDA matches. Try fewer words.' : 'Search USDA FoodData Central by ingredient, such as rice or chicken breast. Values are per 100 g.'}</p>
+              )
             )}
 
             {tab === 'myfoods' && (
@@ -537,8 +561,7 @@ export default function LogFood() {
                       {/* The label comes from OpenFoodFacts, which is free text — and rows
                           logged before the backend stopped prefixing it still read "per
                           100g". Supplying a second "per" gave "per per 100g". */}
-                      per {servings === 1 ? '' : `${servings} × `}
-                      {selected.serving_size.replace(/^per\s+/i, '')}
+                      {grams ? quantity.amount + ' g' : 'per ' + (servings === 1 ? '' : servings + ' × ') + selected.serving_size.replace(/^per\s+/i, '')}
                     </p>
                   )}
                 </div>
@@ -586,21 +609,22 @@ export default function LogFood() {
           {/* Servings */}
           <div className="card p-4 space-y-3">
             <div className="flex items-baseline gap-2">
-              <label className="label">Servings</label>
-              {selected.serving_size && (
+              <label className="label" htmlFor="log-amount">{grams ? 'Weight (g)' : 'Servings'}</label>
+              {!grams && selected.serving_size && (
                 <span className="text-xs text-tx-muted">({selected.serving_size} each)</span>
               )}
             </div>
             <div className="flex items-center gap-3">
-              <IconButton icon={Minus} variant="secondary" size="lg" label="Decrease servings" onClick={() => setServings(s => Math.max(0.5, +(s - 0.5).toFixed(1)))} />
+              <IconButton icon={Minus} variant="secondary" size="lg" label={grams ? 'Decrease weight' : 'Decrease servings'} onClick={() => quantity.step(-1)} />
               <input
                 type="number"
-                value={servings}
-                onChange={e => setServings(Math.max(0.5, Number(e.target.value) || 1))}
-                step="0.5" min="0.5"
+                id="log-amount"
+                value={quantity.amount}
+                onChange={e => quantity.setAmount(e.target.value)}
+                step="any" min="0"
                 className="input text-center flex-1 h-12 text-lg font-semibold tabular-nums"
               />
-              <IconButton icon={Plus} variant="secondary" size="lg" label="Increase servings" onClick={() => setServings(s => +(s + 0.5).toFixed(1))} />
+              <IconButton icon={Plus} variant="secondary" size="lg" label={grams ? 'Increase weight' : 'Increase servings'} onClick={() => quantity.step(1)} />
             </div>
           </div>
 
@@ -645,7 +669,7 @@ export default function LogFood() {
         <div className="fixed bottom-0 inset-x-0 p-4 bg-surface-base/95 backdrop-blur-sm border-t border-surface-border safe-area-bottom">
           <button
             onClick={handleLog}
-            disabled={save.busy}
+            disabled={save.busy || !servings}
             className="btn-primary btn-lg w-full"
           >
             {save.busy ? 'Saving…' : editId ? 'Save Changes' : 'Log Food'}

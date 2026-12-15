@@ -11,9 +11,10 @@ import LogFood from './LogFood'
 const barcode = vi.fn()
 
 vi.mock('../services/api', () => ({
+  planningAPI: { household: vi.fn(), week: vi.fn(), list: vi.fn() },
   foodAPI: {
     list: () => Promise.resolve([]),
-    search: () => Promise.resolve([]),
+    search: vi.fn(() => Promise.resolve([])),
     barcode: (code: string) => barcode(code),
     get: vi.fn(),
     log: vi.fn(),
@@ -118,4 +119,21 @@ describe('Barcode lookup', () => {
 
     expect(await screen.findByText('New Entry')).toBeTruthy()
   })
+})
+
+it('opens calculated household meals without contacting the packaged food search',async()=>{
+  const {planningAPI,foodAPI}=await import('../services/api')
+  const nutrition={calories:410,protein:20,fat:10,carbs:60,fiber:11}
+  vi.mocked(planningAPI.household).mockResolvedValue({owner_id:7,is_owner:false,guests:0})
+  vi.mocked(planningAPI.week).mockResolvedValue({revision:0,body:null})
+  vi.mocked(planningAPI.list).mockResolvedValueOnce([{
+    key:'soup',name:'Soup',servings:3,nutrition_per_serving:nutrition,ingredients:[],instructions:'Simmer'
+  }]).mockResolvedValueOnce([])
+  renderPage()
+  fireEvent.click(screen.getByRole('button',{name:'Meals'}))
+  fireEvent.change(screen.getByPlaceholderText('Search your meals…'),{target:{value:'soup'}})
+  fireEvent.click(await screen.findByText('Soup'))
+  expect(screen.getByText('410')).toBeTruthy()
+  expect(foodAPI.log).not.toHaveBeenCalled()
+  expect(foodAPI.search).not.toHaveBeenCalled()
 })

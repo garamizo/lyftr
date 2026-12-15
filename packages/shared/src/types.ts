@@ -132,7 +132,7 @@ export interface FoodSearchResult {
   fiber: number
   serving_size: string
   image_url?: string
-  source: 'off' | 'saved' | 'manual'
+  source: 'off' | 'saved' | 'manual' | 'usda' | 'meal'
 }
 
 export interface SavedFood {

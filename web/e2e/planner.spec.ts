@@ -108,3 +108,55 @@ test('receipt batches, notes, adjustments and whole-event undo', { tag: '@mobile
   await expect(page.getByText('Keep frozen')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('household dishes and USDA gram amounts go into the personal diary', { tag: '@mobile' }, async ({ page }) => {
+  const headers = await register(page, 'logger')
+  const { owner_id } = (await (await page.request.get('/api/v1/planning', { headers })).json()).data
+  const recipe = await page.request.put(`/api/v1/planning/${owner_id}/recipe/feijao`, {
+    headers,
+    data: {
+      expected_revision: 0,
+      body: {
+        name: 'Feijão tropeiro',
+        servings: 4,
+        ingredients: [{ name: 'Beans', quantity: 500, unit: 'g' }],
+        instructions: 'Cook the beans.',
+      },
+    },
+  })
+  expect(recipe.ok()).toBe(true)
+  let external = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/food/search')) external++
+  })
+  await page.goto('/food/log?meal=lunch')
+  await page.getByRole('button', { name: 'Meals', exact: true }).click()
+  await page.getByPlaceholder('Search your meals…').fill('feijao')
+  await page.getByText('Feijão tropeiro').click()
+  const review = page.getByRole('button', { name: 'Review serving' })
+  await expect(review).toBeDisabled()
+  for (const [key, n] of Object.entries({ Calories: 400, Protein: 18, Carbs: 60, Fat: 9, Fiber: 0 }))
+    await page.getByLabel(new RegExp(key + ' \\(')).fill(String(n))
+  await review.click()
+  await page.getByLabel('Servings', { exact: true }).fill('1.5')
+  await page.getByRole('button', { name: 'Log Food', exact: true }).click()
+  await page.waitForURL('/food')
+  await page.goto('/food/log?meal=snacks')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('button', { name: 'USDA foods', exact: true }).click()
+  await page.getByPlaceholder('Search USDA foods…').fill('banana raw')
+  await page.getByText('Bananas, raw', { exact: true }).click()
+  await page.getByLabel('Weight (g)', { exact: true }).fill('25')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Log Food', exact: true }).click()
+  await page.waitForURL('/food')
+  expect(external).toBe(0)
+  const logs = (await (await page.request.get('/api/v1/food', { headers })).json()).data
+  expect(logs).toHaveLength(2)
+  expect(logs).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: 'Feijão tropeiro', meal: 'lunch', calories: 600, protein: 27 }),
+      expect.objectContaining({ name: 'Bananas, raw', meal: 'snacks', calories: 22.3, servings: 0.25 }),
+    ]),
+  )
+})

@@ -29,6 +29,25 @@ key of the same scope invalidates the previous one. Session routes live
 under `/api/v1/planning`. Record writes use `PUT` with a full `body` and
 `expected_revision`. Revision zero creates only. Reload on HTTP 409.
 
+## Logging meals and ingredients
+
+Under **Food → Log Food → Meals**, search the menu for the selected week,
+prepared meals in stock, and saved recipes. Pick a dish and review how many
+servings you ate. When nutrition is missing, enter the five values for one
+serving. You can star the result for reuse. Logging updates only your diary.
+It leaves the shared recipe and kitchen balances unchanged.
+
+For ingredients, open **Log Food → Search → USDA foods** and choose the
+matching preparation, such as raw or cooked. Enter the weight in grams.
+**Packaged foods** and barcode scans still use Open Food Facts. Meals and
+USDA searches run locally in the app after loading the relevant data.
+
+The ingredient index comes from [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets/)
+SR Legacy, April 2018 ([public domain, CC0](https://fdc.nal.usda.gov/api-guide/)).
+It includes foods with all five diary nutrients per 100 g. To reproduce it,
+download the SR Legacy CSV archive and run
+`python3 scripts/import_usda.py /path/to/FoodData_Central_sr_legacy_food_csv_2018-04.zip`.
+
 <p align="center">
   <b>Self-hosted, mobile-first workout &amp; nutrition tracker.</b><br />
   Free, open source, and yours to run — own your data.
