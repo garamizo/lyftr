@@ -3,8 +3,9 @@ import { format } from 'date-fns'
 import {
   dayToLocalDate,
   todayStr,
-  useMenuGrid,
+  menuGrid,
   mealSlots,
+  nutritionSummary,
   inventoryGroups,
   stockAmount,
   eventDetails,
@@ -19,7 +20,7 @@ import {
 import { planningAPI as api } from '../services/api'
 
 export function WeekGrid({ state, days }: { state: ReturnType<typeof useMealPlan>; days: string[] }) {
-  const grid = useMenuGrid(state.menu, state.plan?.targets)
+  const grid = menuGrid(state.menu, state.plan?.targets)
   const [touch, start] = useState<number>()
   const [detail, setDetail] = useState<PlannedMeal>()
   const chosen = state.recipes?.find((r) => r.key === detail?.recipe_key)
@@ -32,21 +33,6 @@ export function WeekGrid({ state, days }: { state: ReturnType<typeof useMealPlan
           state.move(touch > e.changedTouches[0].clientX ? 1 : -1)
       }}
     >
-      <div className="flex gap-2 flex-wrap">
-        {['', ...grid.people].map((p) => (
-          <button
-            key={p}
-            aria-pressed={grid.person === p}
-            className={grid.person === p ? 'btn-secondary btn-sm' : 'btn-ghost btn-sm'}
-            onClick={() => {
-              grid.setPerson(p)
-              setDetail(undefined)
-            }}
-          >
-            {p || 'Everyone'}
-          </button>
-        ))}
-      </div>
       <div className="grid grid-cols-7 gap-1">
         {days.map((day) => (
           <div
@@ -66,7 +52,7 @@ export function WeekGrid({ state, days }: { state: ReturnType<typeof useMealPlan
           <div className="text-xs font-bold uppercase tracking-wider text-tx-secondary pb-1">{slot}</div>
           <div className="grid grid-cols-7 gap-1">
             {days.map((day) => {
-              const meals = grid.visible.filter((m) => m.day === day && m.slot === slot)
+              const meals = state.menu.filter((m) => m.day === day && m.slot === slot)
               return (
                 <div
                   key={day}
@@ -85,23 +71,21 @@ export function WeekGrid({ state, days }: { state: ReturnType<typeof useMealPlan
                           if (m.recipe_key && !state.recipes) void state.loadRecipes()
                         }}
                       >
-                        {m.diners
-                          .filter((d) => !grid.person || grid.person === d)
-                          .map((d) => (
-                            <span
-                              key={d}
-                              className="inline-flex items-center justify-center w-6 h-6 text-xs font-bold text-white"
-                              style={{
-                                background: x.color,
-                                borderRadius: m.source === 'out' ? 4 : '50%',
-                                transform: m.source === 'out' ? 'rotate(45deg)' : undefined,
-                              }}
-                            >
-                              <span style={{ transform: m.source === 'out' ? 'rotate(-45deg)' : undefined }}>
-                                {m.source === 'skip' ? '×' : d[0].toUpperCase()}
-                              </span>
+                        {m.diners.map((d) => (
+                          <span
+                            key={d}
+                            className="inline-flex items-center justify-center w-6 h-6 text-xs font-bold text-white"
+                            style={{
+                              background: x.color,
+                              borderRadius: m.source === 'out' ? 4 : '50%',
+                              transform: m.source === 'out' ? 'rotate(45deg)' : undefined,
+                            }}
+                          >
+                            <span style={{ transform: m.source === 'out' ? 'rotate(-45deg)' : undefined }}>
+                              {m.source === 'skip' ? '×' : d[0].toUpperCase()}
                             </span>
-                          ))}
+                          </span>
+                        ))}
                       </button>
                     )
                   })}
@@ -132,10 +116,23 @@ export function WeekGrid({ state, days }: { state: ReturnType<typeof useMealPlan
             {detail.diners.join(', ')} · {detail.source}
           </p>
           {detail.nutrition && (
-            <p>
-              {detail.nutrition.calories} kcal · {detail.nutrition.protein} g protein per serving
-            </p>
+            <>
+              <p>Per serving · {nutritionSummary(detail.nutrition)}</p>
+              <button
+                className="btn-secondary btn-sm"
+                disabled={state.busy || state.wasLogged(detail)}
+                onClick={() => state.log(detail)}
+              >
+                {state.wasLogged(detail) ? 'Logged' : 'Log to my diary'}
+              </button>
+            </>
           )}
+          {detail.source !== 'skip' &&
+            detail.diners.map((diner) => (
+              <p key={diner} className="text-xs text-tx-secondary">
+                {diner} · Day total · {grid.daily(detail.day, diner)}
+              </p>
+            ))}
           {chosen && (
             <>
               <p>
@@ -147,15 +144,6 @@ export function WeekGrid({ state, days }: { state: ReturnType<typeof useMealPlan
           )}
         </div>
       )}
-      {grid.person &&
-        days.map(
-          (day) =>
-            grid.daily(day) && (
-              <p key={day} className="text-xs text-tx-secondary">
-                {format(dayToLocalDate(day), 'EEE')} · {grid.daily(day)}
-              </p>
-            ),
-        )}
     </section>
   )
 }

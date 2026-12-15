@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { addDays, format } from 'date-fns'
 import { dayToLocalDate, todayStr } from './utils/dateUtils'
 import { stockAmount, quantityText, type Pantry, type Plan, type PlannedMeal } from './planning'
@@ -114,12 +113,7 @@ const palette = [
   '#a72e34',
 ]
 const dishKey = (m: PlannedMeal) => m.recipe_key || m.dish.trim().toLowerCase()
-export function useMenuGrid(menu: PlannedMeal[], targets?: Plan['targets']) {
-  const [person, setPerson] = useState('')
-
-  const people = Array.from(new Set(menu.flatMap((m) => m.diners)))
-  const diner = people.includes(person) ? person : ''
-  const visible = menu.filter((m) => !diner || m.diners.includes(diner))
+export function menuGrid(menu: PlannedMeal[], targets?: Plan['targets']) {
   const dishes = Array.from(new Set(menu.map(dishKey)))
   function marker(m: PlannedMeal) {
     const i = dishes.indexOf(dishKey(m))
@@ -129,12 +123,12 @@ export function useMenuGrid(menu: PlannedMeal[], targets?: Plan['targets']) {
       symbol: m.source === 'out' ? '◆' : m.source === 'skip' ? '×' : '●',
     }
   }
-  const legend = visible.filter(
-    (m, i) => visible.findIndex((x) => dishKey(x) === dishKey(m) && marker(x).symbol === marker(m).symbol) === i,
+  const legend = menu.filter(
+    (m, i) => menu.findIndex((x) => dishKey(x) === dishKey(m) && marker(x).symbol === marker(m).symbol) === i,
   )
-  function daily(day: string) {
-    const meals = visible.filter((m) => m.day === day && m.source !== 'skip')
-    if (!diner || !meals.length) return ''
+  function daily(day: string, diner: string) {
+    const meals = menu.filter((m) => m.day === day && m.source !== 'skip' && m.diners.includes(diner))
+    if (!meals.length) return ''
     const known = meals.filter((m) => m.nutrition)
     if (!known.length) return 'Nutrition unavailable'
     const total = (k: 'calories' | 'protein' | 'fat' | 'carbs' | 'fiber') =>
@@ -153,7 +147,7 @@ export function useMenuGrid(menu: PlannedMeal[], targets?: Plan['targets']) {
       .filter(Boolean)
       .join(' · ')
   }
-  return { visible, legend, people, person: diner, setPerson, marker, daily }
+  return { legend, marker, daily }
 }
 
 function standard(quantity: number, unit: string, product: Pantry['product']) {

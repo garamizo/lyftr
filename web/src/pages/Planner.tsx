@@ -78,51 +78,19 @@ export default function Planner() {
       {!record && !error && <p role="status">Loading plan…</p>}
       {record && tab === 'Menu' && (
         <>
-          {plan?.notes && <p className="text-sm text-tx-secondary whitespace-pre-line">{plan.notes}</p>}
-          {plan&&<WeekGrid key={"grid-"+monday+record.revision} state={state} days={days}/>}
+          {plan && <WeekGrid key={'grid-' + monday + record.revision} state={state} days={days} />}
           <MealForm key={monday + record.revision} state={state} days={days} />
           {!plan && (
             <p className="card p-5 text-sm text-tx-secondary">
               Start with a dish or ask your meal planner to save this week’s menu.
             </p>
           )}
-          {plan &&
-            days.map((day) => (
-              <section key={day} className="card p-4 space-y-3">
-                <h2 className="font-display font-bold">
-                  {display(day)} {todayStr() === day && <span className="text-sm text-brand-500"> · Today</span>}
-                </h2>
-                {!plan.meals.some((m) => m.day === day) && <p className="text-sm text-tx-muted">Open</p>}
-                {state.menu
-                  .filter((m) => m.day === day)
-                  .map((m, i) => (
-                    <div
-                      className="flex gap-2 items-center justify-between flex-wrap border-t border-surface-border pt-3"
-                      key={i}
-                    >
-                      <div className="min-w-0 break-words">
-                        <div className="label">
-                          {m.slot} · {m.source}
-                        </div>
-                        <p className="font-semibold">{m.dish}</p>
-                        <div className="text-sm text-tx-secondary">
-                          {m.diners.join(', ')}
-                          {m.nutrition && <p>Per serving · {nutritionSummary(m.nutrition)}</p>}
-                        </div>
-                      </div>
-                      {m.nutrition && (
-                        <button
-                          className="btn-secondary btn-sm"
-                          disabled={busy || state.wasLogged(m)}
-                          onClick={() => state.log(m)}
-                        >
-                          {state.wasLogged(m) ? 'Logged' : 'Log to my diary'}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-              </section>
-            ))}
+          {plan?.notes.trim() && (
+            <details key={monday} className="card p-4">
+              <summary className="cursor-pointer font-semibold">Week description</summary>
+              <p className="mt-3 text-sm text-tx-secondary whitespace-pre-wrap break-words">{plan.notes}</p>
+            </details>
+          )}
         </>
       )}
       {state.home && plan && plan.meals.length>0 && (tab==='Shopping'||tab==='Prep')&&<Suggestions owner={state.home.owner_id} plan={plan} prep={tab==='Prep'}/>}

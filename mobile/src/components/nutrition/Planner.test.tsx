@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { fireEvent, render, screen } from '@testing-library/react-native'
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock'
 import { todayStr, weekOf, type Plan } from '@lyftr/shared'
 import { client } from '../../lib/lyftr'
@@ -55,7 +55,12 @@ it('shows only the selected desktop planner section for a saved week', async () 
     },
   })
   render(<MealPlan />)
-  await screen.findByText('Soup')
+  await screen.findByLabelText(/lunch Soup cook Lee/)
+  expect(screen.queryByText('Everyone')).toBeNull()
+  expect(screen.queryByText('Lee')).toBeNull()
+  expect(screen.queryByText('Soup')).toBeNull()
+  expect(screen.queryByText('Open')).toBeNull()
+  expect(screen.queryByText('Week description')).toBeNull()
   expect(screen.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel))
     .toEqual(['Menu', 'Shopping', 'Prep', 'Kitchen', 'Recipes', 'Household'])
   expect(screen.getByRole('tab', { selected: true, name: 'Menu' })).toBeTruthy()
@@ -75,7 +80,7 @@ it('shows only the selected desktop planner section for a saved week', async () 
   await screen.findByText(/Rinse kale/)
   expect(screen.getByRole('tab', { selected: true, name: 'Prep' })).toBeTruthy()
   fireEvent.press(screen.getByRole('tab', { name: 'Menu' }))
-  expect(screen.getByText('Soup')).toBeTruthy()
+  expect(screen.getByLabelText(/lunch Soup cook Lee/)).toBeTruthy()
   expect(api.save).not.toHaveBeenCalled()
 })
 
@@ -94,7 +99,7 @@ it.each([false, true])('adds a meal using the loaded revision, existing week = %
   fireEvent.changeText(screen.getByLabelText('Dish'), 'Rice')
   fireEvent.changeText(screen.getByLabelText('Diners'), 'Lee, Sam')
   fireEvent.press(screen.getByText('Save meal'))
-  await waitFor(() => expect(screen.getByText('Rice')).toBeTruthy())
+  expect(await screen.findByLabelText(/dinner Rice cook Lee, Sam/)).toBeTruthy()
   const meal = { day: todayStr(), dish: 'Rice', slot: 'dinner', source: 'cook', diners: ['Lee', 'Sam'] }
   expect(api.save).toHaveBeenCalledWith(7, existing
     ? { ...week, meals: [...week.meals, meal] }
@@ -111,7 +116,12 @@ it('checks the original grocery from a sorted trip and updates only that trip’
   const week: Plan = { monday, cook: 'Lee', notes: 'Trip test', meals: [], shopping, prep: [] }
   jest.mocked(api.week).mockResolvedValue({ body: week, revision: 4 })
   render(<MealPlan />)
-  await screen.findByText('Trip test')
+  const description = await screen.findByRole('button', { name: 'Week description', expanded: false })
+  expect(screen.queryByText('Trip test')).toBeNull()
+  fireEvent.press(description)
+  expect(screen.getByText('Trip test')).toBeTruthy()
+  fireEvent.press(description)
+  expect(screen.queryByText('Trip test')).toBeNull()
   fireEvent.press(screen.getByRole('tab', { name: 'Shopping' }))
   expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual([
     'Mon, Dec 14', 'Dairy', 'Produce', 'Wed, Dec 16', 'Dairy',
@@ -139,7 +149,12 @@ it('links a saved recipe and keeps the calculated serving outside the editable m
   fireEvent.changeText(screen.getByLabelText('Cook this week'), 'A')
   fireEvent.changeText(screen.getByLabelText('Diners'), 'A, B')
   fireEvent.press(screen.getByText('Save meal'))
-  expect(await screen.findByText('Log to my diary')).toBeTruthy()
+  const marker = await screen.findByLabelText(/dinner Porridge cook A, B/)
+  expect(screen.queryByText('Log to my diary')).toBeNull()
+  fireEvent.press(marker)
+  expect(screen.getByText('Log to my diary')).toBeTruthy()
+  expect(screen.getByText(/A · Day total/)).toBeTruthy()
+  expect(screen.getByText(/B · Day total/)).toBeTruthy()
   expect(screen.getByText(/Per serving · 100 kcal/)).toBeTruthy()
   const saved = jest.mocked(api.save).mock.calls[0][1].meals[0]
   expect(saved.recipe_key).toBe('porridge')

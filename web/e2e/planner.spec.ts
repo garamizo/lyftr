@@ -36,7 +36,7 @@ test(
         await page.locator(`input[name="${name}"]`).fill(String(value))
       }
       await page.getByRole('button', { name: 'Save meal' }).click()
-      await expect(page.getByText('Rice and beans', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: /Rice and beans cook Ana, Sam/ })).toBeVisible()
       await page.getByRole('button', { name: 'Household', exact: true }).click()
       await page.getByText('Create one-use invite', { exact: false }).click()
       const key = page.getByLabel(/Copy now/)
@@ -47,6 +47,7 @@ test(
       await guest.getByText('Join household').click()
       await expect(guest.getByText('Shared with you')).toBeVisible()
       await guest.getByRole('button', { name: 'Menu', exact: true }).click()
+      await guest.getByRole('button', { name: /Rice and beans cook Ana, Sam/ }).click()
       await guest.getByText('Log to my diary').click()
       await expect(guest.getByRole('button', { name: 'Logged' })).toBeVisible()
       const ownerDiary = await page.request.get('/api/v1/food', { headers: ownerAuth })

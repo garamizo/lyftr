@@ -30,7 +30,16 @@ it('shows trips and departments in order and unchecks the right grocery', async 
       <Planner />
     </MemoryRouter>,
   )
-  await screen.findByText('Trip test')
+  const description = await screen.findByText('Week description')
+  expect(description.closest('details')?.open).toBe(false)
+  expect(
+    screen.getByText('Add a meal').compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  fireEvent.click(description)
+  expect(description.closest('details')?.open).toBe(true)
+  expect(screen.getByText('Trip test')).toBeTruthy()
+  fireEvent.click(description)
+  expect(description.closest('details')?.open).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Shopping' }))
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
     'Mon, Dec 14',
@@ -145,8 +154,13 @@ it('shows both diners, eating out, daily targets and the selected dish', async (
   const choose = await screen.findByRole('button', { name: /lunch Cafe out Sam/ })
   fireEvent.click(choose)
   expect(screen.getByText('Sam · out')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Lee' }))
-  expect(screen.queryByRole('button', { name: /lunch Cafe out Sam/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^(Everyone|Lee|Sam)$/ })).toBeNull()
+  expect(screen.queryByText('Week description')).toBeNull()
+  expect(screen.queryByText('Open')).toBeNull()
+  expect(screen.queryByText('Curry')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /lunch Curry cook Lee/ }))
+  expect(screen.getByRole('button', { name: /lunch Cafe out Sam/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Log to my diary' })).toBeTruthy()
   expect(screen.getByText(/400 \/ 1850 kcal/)).toBeTruthy()
   expect(planningAPI.save).not.toHaveBeenCalled()
 })

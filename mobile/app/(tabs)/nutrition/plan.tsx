@@ -2,8 +2,8 @@ import { useRef, useState } from 'react'
 import { ScrollView, View, Pressable } from 'react-native'
 import { router } from 'expo-router'
 import { addDays, format } from 'date-fns'
-import { ChevronLeft, ChevronRight, ListChecks, RefreshCw, ShoppingBasket, Square, SquareCheck, Utensils } from 'lucide-react-native'
-import { PLANNER_TABS, dayToLocalDate, groupShoppingList, weekOf,todayStr, nutritionSummary, quantityText, useMealPlan, type PlannerTab } from '@lyftr/shared'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ListChecks, RefreshCw, ShoppingBasket, Square, SquareCheck, Utensils } from 'lucide-react-native'
+import { PLANNER_TABS, dayToLocalDate, groupShoppingList, weekOf, todayStr, quantityText, useMealPlan, type PlannerTab } from '@lyftr/shared'
 import { Alert, AppText, Button, Card, EmptyState, IconButton, PageHeader, Screen } from '../../../src/components/ui'
 import { useTheme } from '../../../src/theme/useTheme'
 import { client } from '../../../src/lib/lyftr'
@@ -20,7 +20,7 @@ export default function MealPlan() {
   const scroll = useRef<ScrollView>(null)
   const [section, setSection] = useState<PlannerTab>('Menu')
   const state = useMealPlan(client)
-  const { home, plan, monday, busy, error, record, move, reload, toggle, log, wasLogged } = state
+  const { home, plan, monday, busy, error, record, move, reload, toggle } = state
   const start = dayToLocalDate(monday)
   const days = Array.from({ length: 7 }, (_, i) => format(addDays(start, i), 'yyyy-MM-dd'))
   function switchSection(next: PlannerTab) {
@@ -62,40 +62,13 @@ export default function MealPlan() {
         {home && section === 'Household' && <PlannerHousehold state={state} />}
         {record && section === 'Menu' && (
           <>
-            {plan?.notes ? <AppText>{plan.notes}</AppText> : null}
-            {plan&&<WeekGrid key={"grid-"+monday+record.revision} state={state} days={days}/>}
+            {plan && <WeekGrid key={'grid-' + monday + record.revision} state={state} days={days} />}
             <PlannerMealForm key={monday + record.revision} state={state} days={days} />
             {!plan && (
               <EmptyState compact icon={Utensils} title="No meals planned this week"
                 subtitle="Add a meal or check Kitchen to see what’s in stock." />
             )}
-            {plan && days.map((day) => {
-              const meals = state.menu.filter((m) => m.day === day)
-              return (
-                <Card key={day} className="gap-3">
-                  <AppText variant="heading">{display(day)}</AppText>
-                  {!meals.length && <AppText color="muted">Open</AppText>}
-                  {meals.map((m, i) => (
-                    <View className="gap-1" key={i}>
-                      <AppText variant="label" color="muted">
-                        {m.slot} · {m.source}
-                      </AppText>
-                      <AppText variant="bodySemibold">{m.dish}</AppText>
-                      <AppText color="secondary">{m.diners.join(', ')}</AppText>
-                      {m.nutrition && <AppText variant="caption">Per serving · {nutritionSummary(m.nutrition)}</AppText>}
-                      {m.nutrition && (
-                        <Button
-                          variant="secondary"
-                          disabled={busy || wasLogged(m)}
-                          title={wasLogged(m) ? 'Logged' : 'Log to my diary'}
-                          onPress={() => log(m)}
-                        />
-                      )}
-                    </View>
-                  ))}
-                </Card>
-              )
-            })}
+            {plan?.notes.trim() ? <WeekDescription key={monday} notes={plan.notes} /> : null}
           </>
         )}
         {home && plan && plan.meals.length>0 && (section==='Shopping'||section==='Prep')&&<Suggestions owner={home.owner_id} plan={plan} prep={section==='Prep'}/>}
@@ -163,5 +136,26 @@ export default function MealPlan() {
         )}
       </ScrollView>
     </Screen>
+  )
+}
+
+function WeekDescription({ notes }: { notes: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const { colors } = useTheme()
+  const Chevron = expanded ? ChevronUp : ChevronDown
+  return (
+    <Card className="gap-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Week description"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        className="flex-row items-center justify-between min-h-12"
+      >
+        <AppText variant="subheading">Week description</AppText>
+        <Chevron size={18} color={colors.txMuted} />
+      </Pressable>
+      {expanded && <AppText color="secondary">{notes}</AppText>}
+    </Card>
   )
 }
