@@ -1012,4 +1012,25 @@ SELECT p.owner_id, p.key AS product_key,
        json_extract(size.value,'$.quantity') AS quantity,
        json_extract(size.value,'$.unit') AS unit
 FROM meal_products p, json_each(p.body,'$.unit_sizes') size;
+
+-- Existing recipes and subsequent edits share a single revisioned record.
+CREATE VIEW IF NOT EXISTS meal_recipes AS
+SELECT owner_id, key AS recipe_key, revision, updated_at,
+       json_extract(body,'$.name') AS name,
+       json_extract(body,'$.servings') AS servings,
+       json_extract(body,'$.yield_amount.quantity') AS yield_quantity,
+       json_extract(body,'$.yield_amount.unit') AS yield_unit,
+       json_extract(body,'$.yield_amount.quantity') * 1.0 / json_extract(body,'$.servings') AS portion_quantity,
+       json_extract(body,'$.instructions') AS instructions,
+       json_extract(body,'$.image_url') AS image_url
+FROM meal_records WHERE kind='recipe';
+
+CREATE VIEW IF NOT EXISTS meal_recipe_ingredients AS
+SELECT r.owner_id, r.key AS recipe_key, i.key + 1 AS position,
+       json_extract(i.value,'$.product_key') AS product_key,
+       json_extract(i.value,'$.name') AS name,
+       json_extract(i.value,'$.quantity') AS quantity,
+       json_extract(i.value,'$.unit') AS unit
+FROM meal_records r, json_each(r.body,'$.ingredients') i
+WHERE r.kind='recipe';
 `

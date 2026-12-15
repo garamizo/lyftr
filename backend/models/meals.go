@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -20,11 +21,36 @@ type LinkedIngredient struct {
 	ProductKey *string `json:"product_key,omitempty"`
 }
 type Recipe struct {
+	ImageURL     string             `json:"image_url,omitempty"`
+	YieldAmount  *Amount            `json:"yield_amount,omitempty"`
 	Name         string             `json:"name"`
 	Servings     int                `json:"servings"`
 	Ingredients  []LinkedIngredient `json:"ingredients"`
 	Instructions string             `json:"instructions"`
 }
+
+// Only clients displaying the recipe fetch the optional photo.
+func (r Recipe) valid() bool {
+	if !validLabel(r.Name) || r.Servings < 1 || r.Servings > 1000 || len(r.Ingredients) == 0 || len(r.Ingredients) > 100 || utf8.RuneCountInString(r.Instructions) > 64000 {
+		return false
+	}
+	if y := r.YieldAmount; y != nil && (y.Quantity <= 0 || !validLabel(y.Unit)) {
+		return false
+	}
+	if r.ImageURL != "" {
+		u, err := url.Parse(r.ImageURL)
+		if err != nil || len(r.ImageURL) > 2048 || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(r.ImageURL, " \\") {
+			return false
+		}
+	}
+	for _, i := range r.Ingredients {
+		if !i.valid() || !validReference(i.ProductKey) {
+			return false
+		}
+	}
+	return true
+}
+
 type Stock struct {
 	ProductKey *string  `json:"product_key,omitempty"`
 	Name       string   `json:"name"`
@@ -180,15 +206,9 @@ func MealBody(kind, key string, body json.RawMessage) (json.RawMessage, error) {
 		}
 	case "recipe":
 		var r Recipe
-		if dec.Decode(&r) != nil || !validLabel(r.Name) || r.Servings < 1 || r.Servings > 1000 || len(r.Ingredients) == 0 || len(r.Ingredients) > 100 || !validNote(r.Instructions) {
-			return nil, invalid
+		if dec.Decode(&r) == nil && r.valid() {
+			return json.Marshal(r)
 		}
-		for _, i := range r.Ingredients {
-			if !i.valid() || !validReference(i.ProductKey) {
-				return nil, invalid
-			}
-		}
-		return json.Marshal(r)
 	case "cooking":
 		var b Cooking
 		if dec.Decode(&b) == nil && validLabel(b.Cook) && validLabel(b.Dish) && b.Servings > 0 && b.Servings <= 1000 && validDay(b.Day) && validReference(b.RecipeKey) && validNote(b.Notes) {

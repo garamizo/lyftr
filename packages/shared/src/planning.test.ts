@@ -1,4 +1,4 @@
-import { createPlanningAPI, groupShoppingList, menuMeals, planEntry, quantityText, stockAmount, weekOf, type PlannedMeal } from './planning'
+import { createPlanningAPI, groupShoppingList, menuMeals, planEntry, quantityText, recipeYield, stockAmount, weekOf, type PlannedMeal } from './planning'
 import { instantToDay } from './utils/dateUtils'
 import type { AxiosInstance } from 'axios'
 
@@ -82,4 +82,11 @@ test('keeps the package count alongside the stock amount from Ritmo', async () =
   expect(stockAmount({ ...stock, unit: 'g', quantity: 800 })).toBe('800 g')
   expect(quantityText({ quantity: 2, unit: 'pouch' })).toBe('2 pouches')
   expect(quantityText({ quantity: 1, unit: 'large can' })).toBe('1 large can')
+})
+
+test('servings are sufficient when the cooked batch has not been weighed', () => {
+  const recipe = { key: 'soup', name: 'Soup', ingredients: [], instructions: '', servings: 1 }
+  expect(recipeYield(recipe)).toBe('1 serving')
+  expect(recipeYield({ ...recipe, servings: 3, yield_amount: { quantity: 1.5, unit: 'L' } }))
+    .toBe('3 servings · 1.5 L total · 0.5 L per serving')
 })

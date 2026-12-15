@@ -159,3 +159,24 @@ it('shows product-specific sizes and the measured balance in Kitchen', async () 
   expect(screen.getByText('1 can = 400 g')).toBeTruthy()
   expect(screen.getByText('1 large can = 800 g')).toBeTruthy()
 })
+
+it('expands directions and ingredients with the measured yield and optional photo', async () => {
+  const instructions = 'Rinse.\nSimmer.\n\nRest for 10 minutes.'
+  jest.spyOn(api, 'list').mockResolvedValueOnce([]).mockResolvedValueOnce([{
+    key: 'rice', name: 'Simple rice', servings: 4, instructions,
+    ingredients: [{ name: 'Rice', quantity: 250, unit: 'g' }],
+    yield_amount: { quantity: 650, unit: 'g' }, image_url: 'https://example.org/rice.jpg',
+  }]).mockResolvedValue([])
+  render(<MealPlan />)
+  await screen.findByText('No meals planned this week')
+  fireEvent.press(screen.getByRole('tab', { name: 'Kitchen' }))
+  const toggle = await screen.findByRole('button', { name: /Simple rice/ })
+  expect(screen.getByText('4 servings · 650 g total · 162.5 g per serving')).toBeTruthy()
+  expect(screen.queryByText('Directions')).toBeNull()
+  fireEvent.press(toggle)
+  expect(screen.getByText('250 g')).toBeTruthy()
+  expect(screen.getByText(/Rinse/).props.children).toBe(instructions)
+  expect(screen.getByLabelText('Simple rice').props.source.uri).toBe('https://example.org/rice.jpg')
+  fireEvent.press(toggle)
+  expect(screen.queryByText('Directions')).toBeNull()
+})

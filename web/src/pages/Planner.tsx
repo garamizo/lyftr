@@ -13,6 +13,7 @@ import {
   usePlannerKitchen,
   nutritionSummary,
   quantityText,
+  recipeYield,
   stockAmount,
   unitSizeText,
   type PlannedMeal,
@@ -350,18 +351,7 @@ function Kitchen({ owner }: { owner: number }) {
       <section className="card p-4 space-y-2">
         <h2 className="font-bold">Recipes</h2>
         {!items.recipe.length && <p>No recipes saved yet.</p>}
-        {items.recipe.map((r, i) => (
-          <details key={i}>
-            <summary className="cursor-pointer">
-              {r.name} · {r.servings} servings
-            </summary>
-            <p className="my-2">{r.ingredients.map((x) => `${quantityText(x)} ${x.name}`).join(', ')}</p>
-            <p className="text-sm text-tx-secondary">{r.nutrition_per_serving
-              ? 'Per serving · ' + nutritionSummary(r.nutrition_per_serving)
-              : 'Nutrition unavailable · Link every ingredient to a product.'}</p>
-            <p className="whitespace-pre-line">{r.instructions}</p>
-          </details>
-        ))}
+        {items.recipe.map((recipe) => <KitchenRecipe key={recipe.key} recipe={recipe} />)}
       </section>
       <section className="card p-4 space-y-2">
         <h2 className="font-bold">Cooking history</h2>
@@ -373,6 +363,45 @@ function Kitchen({ owner }: { owner: number }) {
         ))}
       </section>
     </>
+  )
+}
+
+function KitchenRecipe({ recipe }: { recipe: Pantry['recipe'] }) {
+  const [open, setOpen] = useState(false)
+  const [failed, setFailed] = useState(false)
+  return (
+    <details className="border-t border-surface-border pt-3" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer break-words">
+        <span className="font-semibold">{recipe.name}</span>
+        <span className="block mt-1 text-sm text-tx-secondary sm:inline sm:ml-2">{recipeYield(recipe)}</span>
+      </summary>
+      {open && (
+        <div className="space-y-3 py-3 break-words">
+          {recipe.image_url && !failed && (
+            <img src={recipe.image_url} alt={recipe.name} referrerPolicy="no-referrer"
+              className="w-full max-h-72 object-cover rounded-xl" onError={() => setFailed(true)} />
+          )}
+          <p className="text-sm text-tx-secondary">{recipe.nutrition_per_serving
+            ? 'Per serving · ' + nutritionSummary(recipe.nutrition_per_serving)
+            : 'Nutrition unavailable · Link every ingredient to a product.'}</p>
+          <h3 className="font-semibold">Ingredients</h3>
+          <ul className="space-y-2">
+            {recipe.ingredients.map((item, i) => (
+              <li key={i} className="flex justify-between gap-3">
+                <span className="min-w-0">{item.name}</span>
+                <span className="max-w-[45%] text-right text-tx-secondary">{quantityText(item)}</span>
+              </li>
+            ))}
+          </ul>
+          {recipe.instructions && (
+            <>
+              <h3 className="font-semibold">Directions</h3>
+              <p className="whitespace-pre-wrap leading-relaxed">{recipe.instructions}</p>
+            </>
+          )}
+        </div>
+      )}
+    </details>
   )
 }
 

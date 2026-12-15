@@ -42,7 +42,8 @@ it('shows the product label and recipe serving separately from inventory balance
   vi.mocked(planningAPI.list)
     .mockResolvedValueOnce([{ ...ingredient, quantity: 2, unit: 'bag', standard_amount: { quantity: 500, unit: 'g' }, location: 'pantry', notes: '', as_of: '2026-12-14' }])
     .mockResolvedValueOnce([{
-      key: 'bowl', name: 'Bowl', servings: 2, instructions: '', ingredients: [ingredient], nutrition_per_serving: nutrition,
+      key: 'bowl', name: 'Bowl', servings: 2, instructions: 'Simmer.\nRest.', ingredients: [ingredient],
+      nutrition_per_serving: nutrition, image_url: 'https://example.org/bowl.jpg', yield_amount: { quantity: 325, unit: 'g' },
     }])
     .mockResolvedValueOnce([])
     .mockResolvedValueOnce([{ key: 'oats', name: 'Rolled oats', quantity: 40, unit: 'g', nutrition, unit_sizes: [{ name: 'bag', quantity: 250, unit: 'g' }] }])
@@ -52,6 +53,15 @@ it('shows the product label and recipe serving separately from inventory balance
   expect(await screen.findByText('Rolled oats · 40 g')).toBeTruthy()
   expect(screen.getByText('1 bag = 250 g')).toBeTruthy()
   expect(screen.getByText('Oats · 2 bags (500 g)')).toBeTruthy()
-  expect(screen.getByText('80 g Oats')).toBeTruthy()
+  expect(screen.getByText('2 servings · 325 g total · 162.5 g per serving')).toBeTruthy()
+  expect(screen.queryByRole('img')).toBeNull()
+  fireEvent.click(screen.getByText('Bowl'))
+  const photo = await screen.findByRole('img', { name: 'Bowl' })
+  expect(photo.getAttribute('src')).toBe('https://example.org/bowl.jpg')
+  expect(screen.getByText('Oats')).toBeTruthy()
+  expect(screen.getByText('80 g')).toBeTruthy()
+  fireEvent.error(photo)
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.getByText(/Simmer/).textContent).toBe('Simmer.\nRest.')
   expect(screen.getByText(/Per serving · 100 kcal/)).toBeTruthy()
 })

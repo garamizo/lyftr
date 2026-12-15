@@ -5,6 +5,7 @@ import (
 	"github.com/Cawlumm/lyftr-backend/db"
 	"github.com/gin-gonic/gin"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -102,4 +103,49 @@ func TestMealWeekValidation(t *testing.T) {
 	save(400)
 	meal["nutrition"] = gin.H{"calories": 155, "protein": 4, "carbs": 34, "fat": 0}
 	save(200)
+}
+
+func TestRecipeDetails(t *testing.T) {
+	setupTestDB(t)
+	owner := createTestUser(t)
+	request := productRequest(t)
+	items := []gin.H{
+		{"name": "Rice", "quantity": 250, "unit": "g"},
+		{"name": "Water", "quantity": 500, "unit": "ml"},
+	}
+	recipe := gin.H{"name": "Rice", "servings": 4, "ingredients": items}
+	request(owner, "recipe", "rice", recipe, 0, 200)
+	if err := db.BuildSchema(); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.DB.QueryRow("SELECT count(*) FROM meal_recipes WHERE owner_id=? AND recipe_key='rice' AND yield_quantity IS NULL AND image_url IS NULL", owner).Scan(&count); err != nil || count != 1 {
+		t.Fatal("legacy recipe", err)
+	}
+	recipe["instructions"] = strings.Repeat("a", 64001)
+	request(owner, "recipe", "rice", recipe, 1, 400)
+	directions := strings.Repeat("Simmer slowly.\n", 400) + "Rest for five minutes."
+	recipe["instructions"] = directions
+	for _, bad := range []string{"http://example.org/a", "javascript:alert(1)", "https:///a", "https://user:password@example.org/a", "https://example.org/" + strings.Repeat("x", 2048)} {
+		recipe["image_url"] = bad
+		request(owner, "recipe", "rice", recipe, 1, 400)
+	}
+	recipe["image_url"] = "https://example.org/rice.jpg"
+	recipe["yield_amount"] = gin.H{"quantity": 0, "unit": "g"}
+	request(owner, "recipe", "rice", recipe, 1, 400)
+	recipe["yield_amount"] = gin.H{"quantity": 650, "unit": "g"}
+	request(owner, "recipe", "rice", recipe, 1, 200)
+	request(owner, "recipe", "rice", recipe, 1, 409)
+	var text, photo, unit string
+	var portion float64
+	err := db.DB.QueryRow("SELECT instructions,image_url,yield_unit,portion_quantity FROM meal_recipes WHERE owner_id=? AND recipe_key='rice' AND revision=2", owner).Scan(&text, &photo, &unit, &portion)
+	if err != nil || text != directions || photo != recipe["image_url"] || unit != "g" || portion != 162.5 {
+		t.Fatal("recipe view", err)
+	}
+	var name string
+	var qty float64
+	err = db.DB.QueryRow("SELECT name,quantity,unit FROM meal_recipe_ingredients WHERE owner_id=? AND recipe_key='rice' AND position=2", owner).Scan(&name, &qty, &unit)
+	if err != nil || name != "Water" || qty != 500 || unit != "ml" {
+		t.Fatal("ingredient view", err)
+	}
 }

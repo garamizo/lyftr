@@ -57,6 +57,8 @@ export type Pantry = {
     servings: number
     ingredients: Ingredient[]
     instructions: string
+    image_url?: string
+    yield_amount?: Amount
     nutrition_per_serving?: MealNutrition
   }
   cooking: { dish: string; day: string; servings: number; cook: string; notes: string }
@@ -66,6 +68,14 @@ export function quantityText({ quantity, unit }: Amount) {
   if (quantity > 1 && /\b(pouch|box)$/i.test(unit)) return `${quantity} ${unit}es`
   const plural = quantity > 1 && /\b(can|bag|bottle|pack|jar|carton|packet|tin|tub|roll)$/i.test(unit)
   return `${quantity} ${unit}${plural ? 's' : ''}`
+}
+
+export function recipeYield({ servings, yield_amount }: Pantry['recipe']) {
+  const count = `${servings} ${servings === 1 ? 'serving' : 'servings'}`
+  if (!yield_amount) return count
+  const { quantity, unit } = yield_amount
+  const portion = Number((quantity / servings).toPrecision(5))
+  return `${count} · ${quantityText(yield_amount)} total · ${quantityText({ quantity: portion, unit })} per serving`
 }
 
 export function stockAmount(stock: Pantry['stock']) {
