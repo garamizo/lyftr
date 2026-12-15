@@ -1,4 +1,4 @@
-import { createPlanningAPI, groupShoppingList, menuMeals, planEntry, weekOf, type PlannedMeal } from './planning'
+import { createPlanningAPI, groupShoppingList, menuMeals, planEntry, quantityText, stockAmount, weekOf, type PlannedMeal } from './planning'
 import { instantToDay } from './utils/dateUtils'
 import type { AxiosInstance } from 'axios'
 
@@ -70,4 +70,16 @@ test('keeps the recipe key and calculated portion when browsing the kitchen', as
   const get = jest.fn().mockResolvedValue({ data: { data: { records: [recipe], next_offset: null } } })
   const api = createPlanningAPI({ get } as unknown as AxiosInstance)
   expect(await api.list(7, 'recipe')).toEqual([{ key: 'stew', name: 'Stew', nutrition_per_serving: nutrition }])
+})
+
+test('keeps the package count alongside the stock amount from Ritmo', async () => {
+  const body = { name: 'Beans', unit: 'can', quantity: 2, product_key: 'beans' }
+  const records = [{ key: 'shelf', body, standard_amount: { quantity: 800, unit: 'g' } }]
+  const get = jest.fn().mockResolvedValue({ data: { data: { records, next_offset: null } } })
+  const api = createPlanningAPI({ get } as unknown as AxiosInstance)
+  const [stock] = await api.list(7, 'stock')
+  expect(stockAmount(stock)).toBe('2 cans (800 g)')
+  expect(stockAmount({ ...stock, unit: 'g', quantity: 800 })).toBe('800 g')
+  expect(quantityText({ quantity: 2, unit: 'pouch' })).toBe('2 pouches')
+  expect(quantityText({ quantity: 1, unit: 'large can' })).toBe('1 large can')
 })

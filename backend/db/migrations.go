@@ -1004,4 +1004,12 @@ CREATE TABLE IF NOT EXISTS meal_products (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY(owner_id,key)
 );
+
+-- Expose one row per package without maintaining a second copy of the label.
+CREATE VIEW IF NOT EXISTS meal_product_units AS
+SELECT p.owner_id, p.key AS product_key,
+       json_extract(size.value,'$.name') AS name,
+       json_extract(size.value,'$.quantity') AS quantity,
+       json_extract(size.value,'$.unit') AS unit
+FROM meal_products p, json_each(p.body,'$.unit_sizes') size;
 `

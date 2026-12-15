@@ -12,6 +12,9 @@ import {
   type Pantry,
   usePlannerKitchen,
   nutritionSummary,
+  quantityText,
+  stockAmount,
+  unitSizeText,
   type PlannedMeal,
   type PlannerTab,
 } from '@lyftr/shared'
@@ -143,7 +146,7 @@ export default function Planner() {
                         onChange={() => toggle('shopping', index)}
                       />
                       <span className={item.purchased ? 'line-through' : ''}>{item.name}</span>
-                      <span className="ml-auto text-right text-tx-secondary">{item.quantity} {item.unit}</span>
+                      <span className="ml-auto text-right text-tx-secondary">{quantityText(item)}</span>
                     </label>
                   ))}
                 </div>
@@ -322,7 +325,7 @@ function Kitchen({ owner }: { owner: number }) {
         {items.stock.length === 0 && <p>No balances reported yet.</p>}
         {items.stock.map((s, i) => (
           <p key={i}>
-            {s.name} · {s.quantity} {s.unit}
+            {s.name} · {stockAmount(s)}
             <span className="text-sm text-tx-secondary block">
               {s.location} · {s.as_of} {s.notes}
               {s.product_key && <> · Product · {products.get(s.product_key) ?? s.product_key}</>}
@@ -338,6 +341,9 @@ function Kitchen({ owner }: { owner: number }) {
           <div key={p.key}>
             <p className="font-semibold">{p.name} · {p.quantity} {p.unit}</p>
             <p className="text-sm text-tx-secondary">{nutritionSummary(p.nutrition)}</p>
+            {p.unit_sizes?.map((size) => (
+              <p key={size.name} className="text-sm font-semibold">{unitSizeText(size)}</p>
+            ))}
           </div>
         ))}
       </section>
@@ -349,7 +355,7 @@ function Kitchen({ owner }: { owner: number }) {
             <summary className="cursor-pointer">
               {r.name} · {r.servings} servings
             </summary>
-            <p className="my-2">{r.ingredients.map((x) => `${x.quantity} ${x.unit} ${x.name}`).join(', ')}</p>
+            <p className="my-2">{r.ingredients.map((x) => `${quantityText(x)} ${x.name}`).join(', ')}</p>
             <p className="text-sm text-tx-secondary">{r.nutrition_per_serving
               ? 'Per serving · ' + nutritionSummary(r.nutrition_per_serving)
               : 'Nutrition unavailable · Link every ingredient to a product.'}</p>

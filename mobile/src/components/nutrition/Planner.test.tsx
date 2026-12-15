@@ -142,3 +142,20 @@ it('links a saved recipe and keeps the calculated serving outside the editable m
   expect(saved.recipe_key).toBe('porridge')
   expect(saved.nutrition).toBeUndefined()
 })
+
+it('shows product-specific sizes and the measured balance in Kitchen', async () => {
+  const nutrition = { calories: 120, protein: 9, carbs: 20, fat: 1, fiber: 5 }
+  jest.spyOn(api, 'list').mockResolvedValueOnce([{
+    name: 'Beans', quantity: 2, unit: 'can', product_key: 'beans', location: 'pantry', as_of: monday, notes: '',
+    standard_amount: { quantity: 800, unit: 'g' },
+  }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{
+    key: 'beans', name: 'Beans', quantity: 100, unit: 'g', nutrition,
+    unit_sizes: [{ name: 'can', quantity: 400, unit: 'g' }, { name: 'large can', quantity: 800, unit: 'g' }],
+  }])
+  render(<MealPlan />)
+  await screen.findByText('No meals planned this week')
+  fireEvent.press(screen.getByRole('tab', { name: 'Kitchen' }))
+  expect(await screen.findByText('2 cans (800 g) · pantry')).toBeTruthy()
+  expect(screen.getByText('1 can = 400 g')).toBeTruthy()
+  expect(screen.getByText('1 large can = 800 g')).toBeTruthy()
+})

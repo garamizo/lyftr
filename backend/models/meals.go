@@ -15,14 +15,14 @@ type Ingredient struct {
 	Unit     string  `json:"unit"`
 	Quantity float64 `json:"quantity"`
 }
-type RecipeIngredient struct {
+type LinkedIngredient struct {
 	Ingredient
 	ProductKey *string `json:"product_key,omitempty"`
 }
 type Recipe struct {
 	Name         string             `json:"name"`
 	Servings     int                `json:"servings"`
-	Ingredients  []RecipeIngredient `json:"ingredients"`
+	Ingredients  []LinkedIngredient `json:"ingredients"`
 	Instructions string             `json:"instructions"`
 }
 type Stock struct {
@@ -59,7 +59,7 @@ type PlannedMeal struct {
 	Nutrition *Portion `json:"nutrition,omitempty"`
 }
 type Purchase struct {
-	Ingredient
+	LinkedIngredient
 	Trip      string `json:"trip"`
 	Section   string `json:"section"`
 	Purchased bool   `json:"purchased"`
@@ -137,7 +137,7 @@ func (w *Week) valid(key string) bool {
 		}
 	}
 	for _, p := range w.Shopping {
-		if !p.valid() || !validLabel(p.Section) || !inRange(p.Trip, -7) {
+		if !p.valid() || !validReference(p.ProductKey) || !validLabel(p.Section) || !inRange(p.Trip, -7) {
 			return false
 		}
 	}

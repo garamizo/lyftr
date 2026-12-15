@@ -4,9 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
 	"github.com/Cawlumm/lyftr-backend/models"
 )
 
+var ErrUnitInUse = errors.New("package size in use")
 var ErrProductLink = errors.New("unknown household product or incompatible unit")
 
 // Resolve each distinct reference once in the same SQLite snapshot as the plan.
@@ -22,29 +24,30 @@ func catalog(tx *sql.Tx, owner int64) *mealCatalog {
 	return &mealCatalog{tx, owner, make(map[string]models.Product), make(map[string]*models.Portion)}
 }
 
-func (c *mealCatalog) link(key *string, unit string) error {
+func (c *mealCatalog) link(key *string, quantity float64, unit string) (*models.Amount, error) {
 	if key == nil {
-		return nil
-	} // Legacy or deliberately unlinked.
+		return nil, nil // Legacy or deliberately unlinked.
+	}
 	p, ok := c.products[*key]
 	if !ok {
 		var raw []byte
 		err := c.tx.QueryRow("SELECT body FROM meal_products WHERE owner_id=? AND key=?", c.owner, *key).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {
-			return ErrProductLink
+			return nil, ErrProductLink
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err = json.Unmarshal(raw, &p); err != nil {
-			return err
+			return nil, err
 		}
 		c.products[*key] = p
 	}
-	if !models.CompatibleUnits(unit, p.Unit) {
-		return ErrProductLink
+	amount, ok := p.StandardAmount(quantity, unit)
+	if !ok {
+		return nil, ErrProductLink
 	}
-	return nil
+	return &amount, nil
 }
 
 func (c *mealCatalog) recipe(raw json.RawMessage) (*models.Portion, error) {
@@ -53,7 +56,7 @@ func (c *mealCatalog) recipe(raw json.RawMessage) (*models.Portion, error) {
 		return nil, err
 	}
 	for _, i := range r.Ingredients {
-		if err := c.link(i.ProductKey, i.Unit); err != nil {
+		if _, err := c.link(i.ProductKey, i.Quantity, i.Unit); err != nil {
 			return nil, err
 		}
 	}
@@ -80,6 +83,17 @@ func (c *mealCatalog) byKey(key string) (*models.Portion, error) {
 
 func (c *mealCatalog) enrich(kind string, r *MealRecord) error {
 	switch kind {
+	case "stock":
+		var stock models.Stock
+		if err := json.Unmarshal(r.Body, &stock); err != nil {
+			return err
+		}
+		if stock.Quantity == nil {
+			return ErrProductLink
+		}
+		amount, err := c.link(stock.ProductKey, *stock.Quantity, stock.Unit)
+		r.StandardAmount = amount
+		return err
 	case "recipe":
 		n, err := c.recipe(r.Body)
 		r.PerServing = n
@@ -88,6 +102,11 @@ func (c *mealCatalog) enrich(kind string, r *MealRecord) error {
 		var week models.Week
 		if err := json.Unmarshal(r.Body, &week); err != nil {
 			return err
+		}
+		for _, item := range week.Shopping {
+			if _, err := c.link(item.ProductKey, item.Quantity, item.Unit); err != nil {
+				return err
+			}
 		}
 		for i, m := range week.Meals {
 			if m.Nutrition != nil || m.RecipeKey == nil {
@@ -113,17 +132,54 @@ func (c *mealCatalog) saveProduct(key string, body json.RawMessage, expected int
 		return scanMeal(c.tx.QueryRow(`INSERT INTO meal_products(owner_id,key,body) VALUES(?,?,?)
         ON CONFLICT DO NOTHING RETURNING key,body,revision,updated_at`, c.owner, key, string(body)))
 	}
-	var unit string
-	if err := c.tx.QueryRow("SELECT unit FROM meal_products WHERE owner_id=? AND key=? AND revision=?", c.owner, key, expected).Scan(&unit); err != nil {
+	var previous []byte
+	if err := c.tx.QueryRow("SELECT body FROM meal_products WHERE owner_id=? AND key=? AND revision=?", c.owner, key, expected).Scan(&previous); err != nil {
 		return MealRecord{}, err
 	}
 	var p models.Product
 	if err := json.Unmarshal(body, &p); err != nil {
 		return MealRecord{}, err
 	}
-	if !models.CompatibleUnits(unit, p.Unit) {
+	var old models.Product
+	if err := json.Unmarshal(previous, &old); err != nil {
+		return MealRecord{}, err
+	}
+	if !models.CompatibleUnits(old.Unit, p.Unit) {
 		return MealRecord{}, ErrProductLink
+	}
+	if len(old.UnitSizes) > 0 {
+		if err := c.checkUsedSizes(key, old, p); err != nil {
+			return MealRecord{}, err
+		}
 	}
 	return scanMeal(c.tx.QueryRow(`UPDATE meal_products SET body=?,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
         WHERE owner_id=? AND key=? AND revision=? RETURNING key,body,revision,updated_at`, string(body), c.owner, key, expected))
+}
+
+// A full replacement must not remove or resize a unit in use by another record.
+// The references and the revision-checked product update share one transaction.
+func (c *mealCatalog) checkUsedSizes(key string, old, next models.Product) error {
+	rows, err := c.tx.Query(`
+        SELECT json_extract(body,'$.unit') FROM meal_records
+        WHERE owner_id=? AND kind='stock' AND json_extract(body,'$.product_key')=?
+        UNION
+        SELECT json_extract(item.value,'$.unit') FROM meal_records r,
+          json_each(r.body,CASE r.kind WHEN 'recipe' THEN '$.ingredients' ELSE '$.shopping' END) item
+        WHERE r.owner_id=? AND r.kind IN ('recipe','week') AND json_extract(item.value,'$.product_key')=?`, c.owner, key, c.owner, key)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var unit string
+		if err := rows.Scan(&unit); err != nil {
+			return err
+		}
+		before, _ := old.StandardAmount(1, unit)
+		after, ok := next.StandardAmount(1, unit)
+		if !ok || before != after {
+			return ErrUnitInUse
+		}
+	}
+	return rows.Err()
 }

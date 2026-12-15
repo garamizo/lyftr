@@ -12,25 +12,7 @@ func TestProductLinksAndNutrition(t *testing.T) {
 	setupTestDB(t)
 	owner := createTestUser(t)
 	other, _ := registerAndLogin(t, "other@sample.com", "password123")
-	request := func(uid int64, kind, key string, body gin.H, rev, want int) map[string]any {
-		t.Helper()
-		method := "GET"
-		var payload gin.H
-		if body != nil {
-			method = "PUT"
-			payload = gin.H{"expected_revision": rev, "body": body}
-		}
-		c, w := newContext(uid, method, "/", payload)
-		c.Params = gin.Params{{Key: "owner", Value: fmt.Sprint(uid)}, {Key: "kind", Value: kind}, {Key: "key", Value: key}}
-		th.AccountMealRecord(c)
-		if w.Code != want {
-			t.Fatalf("%s %s %s: %d want %d: %s", method, kind, key, w.Code, want, w.Body.String())
-		}
-		if want != 200 {
-			return nil
-		}
-		return decodeResponse(t, w)["data"].(map[string]any)
-	}
+	request := productRequest(t)
 	nutrients := gin.H{"calories": 200, "protein": 10, "carbs": 30, "fat": 4}
 	label := gin.H{"name": "Oats", "quantity": 100, "unit": "g", "nutrition": nutrients}
 	request(owner, "product", "oats", label, 0, 400)
@@ -91,5 +73,90 @@ func TestProductLinksAndNutrition(t *testing.T) {
 	}
 	if request(owner, "stock", "bag", nil, 0, 200)["body"].(map[string]any)["quantity"] != 0.5 {
 		t.Fatal("planning changed inventory")
+	}
+}
+
+func productRequest(t *testing.T) func(int64, string, string, gin.H, int, int) map[string]any {
+	return func(uid int64, kind, key string, body gin.H, rev, want int) map[string]any {
+		t.Helper()
+		method := "GET"
+		var payload gin.H
+		if body != nil {
+			method = "PUT"
+			payload = gin.H{"expected_revision": rev, "body": body}
+		}
+		c, w := newContext(uid, method, "/", payload)
+		c.Params = gin.Params{{Key: "owner", Value: fmt.Sprint(uid)}, {Key: "kind", Value: kind}, {Key: "key", Value: key}}
+		th.AccountMealRecord(c)
+		if w.Code != want {
+			t.Fatalf("%s %s %s: %d want %d: %s", method, kind, key, w.Code, want, w.Body.String())
+		}
+		if want != 200 {
+			return nil
+		}
+		return decodeResponse(t, w)["data"].(map[string]any)
+	}
+}
+
+func TestPackageSizes(t *testing.T) {
+	setupTestDB(t)
+	owner := createTestUser(t)
+	request := productRequest(t)
+	label := gin.H{"name": "Beans", "quantity": 100, "unit": "g", "nutrition": gin.H{"calories": 120, "protein": 9, "carbs": 20, "fat": 1, "fiber": 5}}
+	can := gin.H{"name": "can", "quantity": 400, "unit": "g"}
+	large := gin.H{"name": "large can", "quantity": 0.8, "unit": "kg"}
+	for _, bad := range []gin.H{
+		{"name": " CAN ", "quantity": 100, "unit": "g"},
+		{"name": "kg", "quantity": 100, "unit": "g"},
+		{"name": "jar", "quantity": 100, "unit": "ml"},
+		{"name": "pack", "quantity": 4, "unit": "can"},
+		{"name": "jar", "quantity": 0, "unit": "g"},
+	} {
+		label["unit_sizes"] = []gin.H{can, bad}
+		request(owner, "product", "beans", label, 0, 400)
+	}
+	label["unit_sizes"] = []gin.H{can, large}
+	request(owner, "product", "beans", label, 0, 200)
+	var quantity float64
+	if err := db.DB.QueryRow("SELECT quantity FROM meal_product_units WHERE owner_id=? AND product_key='beans' AND name='can'", owner).Scan(&quantity); err != nil || quantity != 400 {
+		t.Fatal("missing unit size", err)
+	}
+	stock := gin.H{"product_key": "beans", "name": "Beans", "unit": "can", "quantity": 2, "location": "pantry", "as_of": "2026-12-14"}
+	for _, method := range []gin.H{stock, nil} {
+		result := request(owner, "stock", "beans-lot", method, 0, 200)
+		amount := result["standard_amount"].(map[string]any)
+		if amount["quantity"] != float64(800) || amount["unit"] != "g" || result["body"].(map[string]any)["quantity"] != float64(2) {
+			t.Fatal("wrong can balance", result)
+		}
+	}
+	label["unit_sizes"] = []gin.H{large}
+	request(owner, "product", "beans", label, 1, 400)
+	half := gin.H{"product_key": "beans", "name": "Beans", "quantity": 0.5, "unit": " LARGE  CAN "}
+	extra := gin.H{"product_key": "beans", "name": "Beans", "quantity": 100, "unit": "g"}
+	recipe := gin.H{"name": "Soup", "servings": 4, "ingredients": []gin.H{half, extra}}
+	result := request(owner, "recipe", "soup", recipe, 0, 200)
+	if result["nutrition_per_serving"].(map[string]any)["calories"] != float64(150) {
+		t.Fatal("wrong portion", result)
+	}
+	label["unit_sizes"] = []gin.H{can}
+	request(owner, "product", "beans", label, 1, 400)
+	half["unit"] = "pouch"
+	request(owner, "recipe", "soup", recipe, 1, 400)
+	pouch := gin.H{"name": "pouch", "quantity": 200, "unit": "g"}
+	label["unit_sizes"] = []gin.H{can, large, pouch}
+	request(owner, "product", "beans", label, 1, 200)
+	day := "2026-12-14"
+	meal := gin.H{"day": day, "dish": "Soup", "slot": "lunch", "source": "cook", "diners": []string{"A"}, "recipe_key": "soup"}
+	item := gin.H{"product_key": "beans", "name": "Beans", "quantity": 2, "unit": "box", "trip": day, "section": "Pantry"}
+	week := gin.H{"monday": day, "cook": "A", "meals": []gin.H{meal}, "shopping": []gin.H{item}}
+	request(owner, "week", day, week, 0, 400)
+	item["unit"] = "pouch"
+	request(owner, "week", day, week, 0, 200)
+	pouch["quantity"] = 300
+	request(owner, "product", "beans", label, 2, 400)
+	pouch["quantity"] = 200
+	request(owner, "product", "beans", label, 2, 200)
+	if request(owner, "week", day, nil, 0, 200)["meal_nutrition"].(map[string]any)["0"].(map[string]any)["calories"] != float64(150) {
+		t.Fatal("lost calculation")
 	}
 }

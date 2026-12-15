@@ -20,7 +20,7 @@ export type Plan = {
   monday: string
   cook: string
   meals: PlannedMeal[]
-  shopping: { trip: string; section: string; name: string; quantity: number; unit: string; purchased: boolean }[]
+  shopping: (Ingredient & { trip: string; section: string; purchased: boolean })[]
   prep: { day: string; time: string; task: string; done: boolean }[]
   notes: string
 }
@@ -45,10 +45,12 @@ export const nutritionSummary = (n: MealNutrition) =>
 
 export type Credential = 'reader' | 'writer' | 'invite'
 export type PlanSection = 'product' | 'stock' | 'recipe' | 'cooking'
-type Ingredient = { name: string; quantity: number; unit: string; product_key?: string | null }
+type Amount = { quantity: number; unit: string }
+type UnitSize = Amount & { name: string }
+type Ingredient = Amount & { name: string; product_key?: string | null }
 export type Pantry = {
-  product: { key: string; name: string; quantity: number; unit: string; nutrition: MealNutrition }
-  stock: Ingredient & { location: string; as_of: string; notes: string }
+  product: Amount & { key: string; name: string; nutrition: MealNutrition; unit_sizes?: UnitSize[] }
+  stock: Ingredient & { standard_amount?: Amount; location: string; as_of: string; notes: string }
   recipe: {
     key: string
     name: string
@@ -59,6 +61,21 @@ export type Pantry = {
   }
   cooking: { dish: string; day: string; servings: number; cook: string; notes: string }
 }
+
+export function quantityText({ quantity, unit }: Amount) {
+  if (quantity > 1 && /\b(pouch|box)$/i.test(unit)) return `${quantity} ${unit}es`
+  const plural = quantity > 1 && /\b(can|bag|bottle|pack|jar|carton|packet|tin|tub|roll)$/i.test(unit)
+  return `${quantity} ${unit}${plural ? 's' : ''}`
+}
+
+export function stockAmount(stock: Pantry['stock']) {
+  const standard = stock.standard_amount
+  const value = quantityText(stock)
+  if (!standard || standard.unit === stock.unit.trim().toLowerCase()) return value
+  return `${value} (${quantityText(standard)})`
+}
+
+export const unitSizeText = (size: UnitSize) => `1 ${size.name} = ${quantityText(size)}`
 
 export const weekOf = (day: string, offset = 0) =>
   format(addDays(startOfWeek(dayToLocalDate(day), { weekStartsOn: 1 }), offset * 7), 'yyyy-MM-dd')
@@ -120,15 +137,24 @@ export const createPlanningAPI = (api: AxiosInstance) => ({
       .put<{ data: PlanRecord }>(`/planning/${owner}/week/${body.monday}`, { body, expected_revision: revision })
       .then((r) => r.data.data),
   async list<K extends PlanSection>(owner: number, kind: K) {
-    type Entry = { key: string; body: Omit<Pantry[K], 'key' | 'nutrition_per_serving'>; nutrition_per_serving?: MealNutrition }
+    type Entry = {
+      key: string
+      body: Omit<Pantry[K], 'key' | 'nutrition_per_serving' | 'standard_amount'>
+      nutrition_per_serving?: MealNutrition
+      standard_amount?: Amount
+    }
     const items: Pantry[K][] = []
     let offset: number | null = 0
     do {
       const { data }: { data: { data: { records: Entry[]; next_offset: number | null } } } =
         await api.get(`/planning/${owner}/${kind}`, { params: { offset, limit: 100 } })
-      for (const { key, body, nutrition_per_serving } of data.data.records) {
-        const item = kind === 'recipe' ? { ...body, key, nutrition_per_serving } :
-          kind === 'product' ? { ...body, key } : body
+      for (const { key, body, nutrition_per_serving, standard_amount } of data.data.records) {
+        const item = {
+          ...body,
+          ...(kind === 'recipe' || kind === 'product' ? { key } : {}),
+          ...(nutrition_per_serving && { nutrition_per_serving }),
+          ...(standard_amount && { standard_amount }),
+        }
         items.push(item as Pantry[K])
       }
       offset = data.data.next_offset

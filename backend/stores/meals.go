@@ -20,12 +20,13 @@ type Household struct {
 }
 
 type MealRecord struct {
-	PerServing    *models.Portion         `json:"nutrition_per_serving,omitempty"`
-	MealNutrition map[int]*models.Portion `json:"meal_nutrition,omitempty"`
-	Key           string                  `json:"key"`
-	Body          json.RawMessage         `json:"body"`
-	Revision      int64                   `json:"revision"`
-	Updated       string                  `json:"updated_at,omitempty"`
+	StandardAmount *models.Amount          `json:"standard_amount,omitempty"`
+	PerServing     *models.Portion         `json:"nutrition_per_serving,omitempty"`
+	MealNutrition  map[int]*models.Portion `json:"meal_nutrition,omitempty"`
+	Key            string                  `json:"key"`
+	Body           json.RawMessage         `json:"body"`
+	Revision       int64                   `json:"revision"`
+	Updated        string                  `json:"updated_at,omitempty"`
 }
 
 var ErrHousehold = errors.New("household membership conflict")
@@ -143,13 +144,6 @@ func (s *MealStore) Save(owner int64, kind, key string, body json.RawMessage, ex
 		}
 		if err != nil {
 			return MealRecord{}, err
-		}
-		if kind == "stock" {
-			var stock models.Stock
-			if err := json.Unmarshal(body, &stock); err != nil {
-				return MealRecord{}, err
-			}
-			return r, c.link(stock.ProductKey, stock.Unit)
 		}
 		err = c.enrich(kind, &r)
 		return r, err

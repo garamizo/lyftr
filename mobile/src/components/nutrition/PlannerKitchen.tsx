@@ -1,6 +1,6 @@
 import { View } from 'react-native'
 import { BookOpen, CookingPot, Refrigerator } from 'lucide-react-native'
-import { nutritionSummary, usePlannerKitchen } from '@lyftr/shared'
+import { nutritionSummary, quantityText, stockAmount, unitSizeText, usePlannerKitchen } from '@lyftr/shared'
 import { client } from '../../lib/lyftr'
 import { Alert, AppText, Card, EmptyState } from '../ui'
 
@@ -16,7 +16,7 @@ export function PlannerKitchen({ owner }: { owner: number }) {
         {items.stock.map((item, i) => (
           <View key={i} className="gap-1 border-t border-surface-border pt-3">
             <AppText variant="bodySemibold">{item.name}</AppText>
-            <AppText>{item.quantity} {item.unit} · {item.location}</AppText>
+            <AppText>{stockAmount(item)} · {item.location}</AppText>
             {item.product_key && (
               <AppText variant="caption">Product · {products.get(item.product_key) ?? item.product_key}</AppText>
             )}
@@ -32,6 +32,9 @@ export function PlannerKitchen({ owner }: { owner: number }) {
           <View key={p.key} className="gap-1 border-t border-surface-border pt-3">
             <AppText variant="bodySemibold">{p.name} · {p.quantity} {p.unit}</AppText>
             <AppText variant="caption">{nutritionSummary(p.nutrition)}</AppText>
+            {p.unit_sizes?.map((size) => (
+              <AppText key={size.name} variant="bodySemibold">{unitSizeText(size)}</AppText>
+            ))}
           </View>
         ))}
       </Card>
@@ -42,7 +45,7 @@ export function PlannerKitchen({ owner }: { owner: number }) {
           <View key={i} className="gap-1 border-t border-surface-border pt-3">
             <AppText variant="bodySemibold">{recipe.name} · {recipe.servings} servings</AppText>
             <AppText color="secondary">
-              {recipe.ingredients.map((item) => `${item.quantity} ${item.unit} ${item.name}`).join(', ')}
+              {recipe.ingredients.map((item) => `${quantityText(item)} ${item.name}`).join(', ')}
             </AppText>
             <AppText variant="caption">
               {recipe.nutrition_per_serving

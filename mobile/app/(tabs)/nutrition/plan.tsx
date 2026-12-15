@@ -3,7 +3,7 @@ import { ScrollView, View, Pressable } from 'react-native'
 import { router } from 'expo-router'
 import { addDays, format } from 'date-fns'
 import { ChevronLeft, ChevronRight, ListChecks, RefreshCw, ShoppingBasket, Square, SquareCheck, Utensils } from 'lucide-react-native'
-import { PLANNER_TABS, dayToLocalDate, groupShoppingList, nutritionSummary, useMealPlan, type PlannerTab } from '@lyftr/shared'
+import { PLANNER_TABS, dayToLocalDate, groupShoppingList, nutritionSummary, quantityText, useMealPlan, type PlannerTab } from '@lyftr/shared'
 import { Alert, AppText, Button, Card, EmptyState, IconButton, PageHeader, Screen } from '../../../src/components/ui'
 import { useTheme } from '../../../src/theme/useTheme'
 import { client } from '../../../src/lib/lyftr'
@@ -113,7 +113,7 @@ export default function MealPlan() {
                       <Pressable
                         key={index}
                         accessibilityRole="checkbox"
-                        accessibilityLabel={`${item.name}, ${item.quantity} ${item.unit}`}
+                        accessibilityLabel={`${item.name}, ${quantityText(item)}`}
                         accessibilityState={{ checked: item.purchased, disabled: busy }}
                         className="min-h-12 flex-row items-center gap-3 py-2 active:opacity-60"
                         disabled={busy}
@@ -124,7 +124,7 @@ export default function MealPlan() {
                           {item.name}
                         </AppText>
                         <AppText className="max-w-[40%] text-right" color="secondary">
-                          {item.quantity} {item.unit}
+                          {quantityText(item)}
                         </AppText>
                       </Pressable>
                     ))}

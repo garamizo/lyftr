@@ -169,6 +169,10 @@ func (h *Handler) mealRecord(c *gin.Context, owner int64) {
 		return
 	}
 	record, err := h.s.Meals.Save(owner, kind, key, body, *req.Expected)
+	if errors.Is(err, stores.ErrUnitInUse) {
+		utils.BadRequest(c, "That package size is in use. Keep it and add a size with a different name.")
+		return
+	}
 	if errors.Is(err, stores.ErrProductLink) {
 		utils.BadRequest(c, "Use a product in this household and a compatible unit. Use a new product key to change unit types.")
 		return

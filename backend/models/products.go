@@ -9,6 +9,7 @@ import (
 // Unlike old manual portions every nutrient, including zero fiber, is explicit.
 type Product struct {
 	Ingredient
+	UnitSizes []Ingredient `json:"unit_sizes,omitempty"`
 	Nutrition struct {
 		Calories *float64 `json:"calories"`
 		Protein  *float64 `json:"protein"`
@@ -19,14 +20,36 @@ type Product struct {
 }
 
 func (p Product) validProduct() bool {
+	if !p.Ingredient.valid() || len(p.UnitSizes) > 32 {
+		return false
+	}
+	if _, ok := p.StandardAmount(p.Quantity, p.Unit); !ok {
+		return false
+	}
+	seen := map[string]bool{normalized(p.Unit): true, "g": true, "mg": true, "kg": true, "ml": true, "l": true, "each": true}
+	for _, size := range p.UnitSizes {
+		name := normalized(size.Name)
+		// Sizes point directly to the label's measurement family, never another package.
+		if !size.valid() || seen[name] || !CompatibleUnits(size.Unit, p.Unit) {
+			return false
+		}
+		if _, ok := p.StandardAmount(1, size.Name); !ok {
+			return false
+		}
+		seen[name] = true
+	}
 	n := p.Nutrition
-	return p.Ingredient.valid() && n.Fiber != nil && (&Portion{n.Calories, n.Protein, n.Carbs, n.Fat, *n.Fiber}).valid()
+	return n.Fiber != nil && (&Portion{n.Calories, n.Protein, n.Carbs, n.Fat, *n.Fiber}).valid()
+}
+
+func normalized(unit string) string {
+	return strings.ToLower(strings.Join(strings.Fields(unit), " "))
 }
 
 // Unknown measures (e.g. slices) must match exactly. Never infer density,
 // package weight, or raw-to-cooked yield from a grocery name.
 func measure(unit string) (string, float64) {
-	u := strings.ToLower(strings.TrimSpace(unit))
+	u := normalized(unit)
 	switch u {
 	case "mg":
 		return "g", 0.001
@@ -45,6 +68,32 @@ func CompatibleUnits(a, b string) bool {
 	return x == y
 }
 
+type Amount struct {
+	Quantity float64 `json:"quantity"`
+	Unit     string  `json:"unit"`
+}
+
+// Resolve a package or a direct measurement to g, ml, or the product's count unit.
+func (p Product) StandardAmount(quantity float64, unit string) (Amount, bool) {
+	kind, factor := measure(unit)
+	base, _ := measure(p.Unit)
+	if kind != base {
+		name := normalized(unit)
+		for _, size := range p.UnitSizes {
+			if normalized(size.Name) == name {
+				kind, factor = measure(size.Unit)
+				factor *= size.Quantity
+				break
+			}
+		}
+	}
+	amount := quantity * factor
+	if kind != base || math.IsInf(amount, 0) || math.IsNaN(amount) || (quantity > 0 && amount == 0) {
+		return Amount{}, false
+	}
+	return Amount{amount, kind}, true
+}
+
 func (r Recipe) PerServing(products map[string]Product) *Portion {
 	var totals [5]float64
 	for _, ingredient := range r.Ingredients {
@@ -52,12 +101,15 @@ func (r Recipe) PerServing(products map[string]Product) *Portion {
 			return nil
 		}
 		p, ok := products[*ingredient.ProductKey]
-		if !ok || !CompatibleUnits(ingredient.Unit, p.Unit) {
+		if !ok {
 			return nil
 		}
-		_, used := measure(ingredient.Unit)
+		used, valid := p.StandardAmount(ingredient.Quantity, ingredient.Unit)
+		if !valid {
+			return nil
+		}
 		_, base := measure(p.Unit)
-		ratio := ingredient.Quantity * used / (p.Quantity * base)
+		ratio := used.Quantity / (p.Quantity * base)
 		if ratio <= 0 || math.IsInf(ratio, 0) || math.IsNaN(ratio) {
 			return nil
 		}
