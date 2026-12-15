@@ -26,7 +26,7 @@ test('follow the pagination cursor for the selected household', async () => {
     .mockResolvedValueOnce({ data: { data: { records: [{ body: { name: 'Beans' } }], next_offset: null } } })
   const api = createPlanningAPI({ get } as unknown as AxiosInstance)
   expect(await api.list(3, 'stock')).toEqual([{ name: 'Rice' }, { name: 'Beans' }])
-  expect(get).toHaveBeenLastCalledWith('/planning/3/stock', { params: { offset: 1, limit: 100 } })
+  expect(get).toHaveBeenLastCalledWith('/planning/3/stock', { params: { offset: 1, limit: 100, available: 1 } })
 })
 
 test('groups trips across year boundaries without merging duplicate groceries or reordering the plan', () => {

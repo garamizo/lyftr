@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"database/sql"
+	"time"
 
 	"encoding/json"
 	"errors"
@@ -118,13 +119,27 @@ func (h *Handler) AccountMealRecord(c *gin.Context) {
 func (h *Handler) mealRecord(c *gin.Context, owner int64) {
 	c.Header("Cache-Control", "no-store")
 	kind, key := c.Param("kind"), c.Param("key")
+	if kind == "review" && key != "" && c.Request.Method == http.MethodGet {
+		if _, err := time.Parse(time.DateOnly, key); err != nil {
+			utils.BadRequest(c, "Use a local calendar date.")
+			return
+		}
+		review, err := h.s.Meals.Review(owner, key)
+		if !utils.DBError(c, err) {
+			utils.OK(c, review)
+		}
+		return
+	}
 	if key == "" {
 		limit, e1 := strconv.Atoi(c.DefaultQuery("limit", "50"))
 		offset, e2 := strconv.Atoi(c.DefaultQuery("offset", "0"))
 		q := c.Query("query")
-		if e1 != nil || e2 != nil || limit < 1 || limit > 100 || offset < 0 || len(q) > 1024 || !(kind == "product" || kind == "stock" || kind == "recipe" || kind == "week" || kind == "cooking") {
+		if e1 != nil || e2 != nil || limit < 1 || limit > 100 || offset < 0 || len(q) > 1024 || !(kind == "event" || kind == "note" || kind == "product" || kind == "stock" || kind == "recipe" || kind == "week" || kind == "cooking") {
 			utils.BadRequest(c, "Invalid meal record filter.")
 			return
+		}
+		if kind == "stock" && c.Query("available") == "1" {
+			kind = "available"
 		}
 		rows, err := h.s.Meals.List(owner, kind, q, limit+1, offset)
 		if utils.DBError(c, err) {
@@ -168,7 +183,15 @@ func (h *Handler) mealRecord(c *gin.Context, owner int64) {
 		utils.BadRequest(c, "Check the meal fields, quantities, dates and duplicate diners.")
 		return
 	}
-	record, err := h.s.Meals.Save(owner, kind, key, body, *req.Expected)
+	actor := "agent"
+	if c.Param("owner") != "" {
+		actor = "member-" + strconv.FormatInt(middleware.UserID(c), 10)
+	}
+	record, err := h.s.Meals.SaveAs(owner, kind, key, body, *req.Expected, actor)
+	if errors.Is(err, stores.ErrKitchen) {
+		utils.Conflict(c, "Check the batch, available quantity, event key and undo history. Reload before retrying.")
+		return
+	}
 	if errors.Is(err, stores.ErrUnitInUse) {
 		utils.BadRequest(c, "That package size is in use. Keep it and add a size with a different name.")
 		return

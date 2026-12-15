@@ -52,6 +52,10 @@ func (r Recipe) valid() bool {
 }
 
 type Stock struct {
+	Section    string   `json:"section,omitempty"`
+	Expires    string   `json:"expires,omitempty"`
+	Prepared   bool     `json:"prepared,omitempty"`
+	RecipeKey  *string  `json:"recipe_key,omitempty"`
 	ProductKey *string  `json:"product_key,omitempty"`
 	Name       string   `json:"name"`
 	Unit       string   `json:"unit"`
@@ -91,18 +95,20 @@ type Purchase struct {
 	Purchased bool   `json:"purchased"`
 }
 type Prep struct {
-	Day  string `json:"day"`
-	Time string `json:"time"`
-	Task string `json:"task"`
-	Done bool   `json:"done"`
+	Cooking bool   `json:"cooking,omitempty"`
+	Day     string `json:"day"`
+	Time    string `json:"time"`
+	Task    string `json:"task"`
+	Done    bool   `json:"done"`
 }
 type Week struct {
-	Monday   string        `json:"monday"`
-	Cook     string        `json:"cook"`
-	Meals    []PlannedMeal `json:"meals"`
-	Shopping []Purchase    `json:"shopping"`
-	Prep     []Prep        `json:"prep"`
-	Notes    string        `json:"notes"`
+	Targets  map[string]Portion `json:"targets,omitempty"`
+	Monday   string             `json:"monday"`
+	Cook     string             `json:"cook"`
+	Meals    []PlannedMeal      `json:"meals"`
+	Shopping []Purchase         `json:"shopping"`
+	Prep     []Prep             `json:"prep"`
+	Notes    string             `json:"notes"`
 }
 
 var mealKey = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,79}$")
@@ -112,7 +118,7 @@ func ValidMealKey(kind, key string) bool {
 		d, err := time.Parse(time.DateOnly, key)
 		return err == nil && d.Weekday() == time.Monday && d.Year() > 0
 	}
-	return (kind == "product" || kind == "recipe" || kind == "stock" || kind == "cooking") && mealKey.MatchString(key)
+	return (kind == "event" || kind == "note" || kind == "product" || kind == "recipe" || kind == "stock" || kind == "cooking") && mealKey.MatchString(key)
 }
 func validLabel(s string) bool      { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 160 }
 func validNote(s string) bool       { return utf8.RuneCountInString(s) <= 4000 }
@@ -134,6 +140,14 @@ func (w *Week) valid(key string) bool {
 	if key != w.Monday || !validLabel(w.Cook) || !validNote(w.Notes) || len(w.Meals) < 1 || len(w.Meals) > 100 || len(w.Shopping) > 200 || len(w.Prep) > 100 {
 		return false
 	}
+	if len(w.Targets) > 20 {
+		return false
+	}
+	for name, p := range w.Targets {
+		if !validLabel(name) || !p.valid() {
+			return false
+		}
+	}
 	monday, _ := time.Parse(time.DateOnly, key)
 	inRange := func(day string, start int) bool {
 		d, err := time.Parse(time.DateOnly, day)
@@ -144,13 +158,16 @@ func (w *Week) valid(key string) bool {
 		if !inRange(m.Day, 0) || !validLabel(m.Dish) || len(m.Diners) < 1 || len(m.Diners) > 20 || !validReference(m.RecipeKey) || !m.Nutrition.valid() {
 			return false
 		}
+		if m.Source == "skip" && (m.Nutrition != nil || m.RecipeKey != nil) {
+			return false
+		}
 		switch m.Slot {
 		case "breakfast", "lunch", "dinner":
 		default:
 			return false
 		}
 		switch m.Source {
-		case "cook", "leftovers", "freezer", "out", "provided", "assembly":
+		case "cook", "leftovers", "freezer", "out", "provided", "assembly", "skip":
 		default:
 			return false
 		}
@@ -190,6 +207,16 @@ func MealBody(kind, key string, body json.RawMessage) (json.RawMessage, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	switch kind {
+	case "event":
+		var e KitchenEvent
+		if dec.Decode(&e) == nil && e.Valid() {
+			return json.Marshal(e)
+		}
+	case "note":
+		var n KitchenNote
+		if dec.Decode(&n) == nil && n.Valid() {
+			return json.Marshal(n)
+		}
 	case "product":
 		var p Product
 		if dec.Decode(&p) == nil && p.validProduct() {
@@ -197,7 +224,7 @@ func MealBody(kind, key string, body json.RawMessage) (json.RawMessage, error) {
 		}
 	case "stock":
 		var s Stock
-		if dec.Decode(&s) != nil || !validReference(s.ProductKey) || !validLabel(s.Name) || !validLabel(s.Unit) || s.Quantity == nil || *s.Quantity < 0 || !validDay(s.AsOf) || !validNote(s.Notes) {
+		if dec.Decode(&s) != nil || !validReference(s.ProductKey) || !validLabel(s.Name) || !validLabel(s.Unit) || s.Quantity == nil || *s.Quantity < 0 || !validDay(s.AsOf) || !validNote(s.Notes) || s.Expires != "" && !validDay(s.Expires) || utf8.RuneCountInString(s.Section) > 160 || !validReference(s.RecipeKey) || s.Prepared && (s.ProductKey != nil || s.Unit != "portion") || !s.Prepared && s.RecipeKey != nil {
 			return nil, invalid
 		}
 		switch s.Location {

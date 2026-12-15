@@ -8,6 +8,7 @@ import (
 // A label describes the whole reference amount (e.g. 40 g or 1 egg).
 // Unlike old manual portions every nutrient, including zero fiber, is explicit.
 type Product struct {
+	Section string `json:"section,omitempty"`
 	Ingredient
 	UnitSizes []Ingredient `json:"unit_sizes,omitempty"`
 	Nutrition struct {
@@ -20,13 +21,13 @@ type Product struct {
 }
 
 func (p Product) validProduct() bool {
-	if !p.Ingredient.valid() || len(p.UnitSizes) > 32 {
+	if len(p.Section) > 160 || !p.Ingredient.valid() || len(p.UnitSizes) > 32 {
 		return false
 	}
 	if _, ok := p.StandardAmount(p.Quantity, p.Unit); !ok {
 		return false
 	}
-	seen := map[string]bool{normalized(p.Unit): true, "g": true, "mg": true, "kg": true, "ml": true, "l": true, "each": true}
+	seen := map[string]bool{normalized(p.Unit): true, "g": true, "mg": true, "kg": true, "ml": true, "l": true, "each": true, "lb": true, "lbs": true, "oz": true}
 	for _, size := range p.UnitSizes {
 		name := normalized(size.Name)
 		// Sizes point directly to the label's measurement family, never another package.
@@ -51,6 +52,10 @@ func normalized(unit string) string {
 func measure(unit string) (string, float64) {
 	u := normalized(unit)
 	switch u {
+	case "lb", "lbs":
+		return "g", 453.59237
+	case "oz":
+		return "g", 28.349523125
 	case "mg":
 		return "g", 0.001
 	case "kg":

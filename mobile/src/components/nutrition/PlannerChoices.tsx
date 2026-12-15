@@ -11,7 +11,7 @@ interface Props<T extends string> {
   tabs?: boolean
 }
 
-// Wrap at the device's font size so all five sections stay discoverable on narrow screens.
+// Wrap at the device's font size so all sections stay discoverable on narrow screens.
 export function PlannerChoices<T extends string>({ options, value, onChange, label, disabled, tabs = false }: Props<T>) {
   return (
     <View

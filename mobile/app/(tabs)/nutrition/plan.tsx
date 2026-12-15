@@ -3,12 +3,13 @@ import { ScrollView, View, Pressable } from 'react-native'
 import { router } from 'expo-router'
 import { addDays, format } from 'date-fns'
 import { ChevronLeft, ChevronRight, ListChecks, RefreshCw, ShoppingBasket, Square, SquareCheck, Utensils } from 'lucide-react-native'
-import { PLANNER_TABS, dayToLocalDate, groupShoppingList, nutritionSummary, quantityText, useMealPlan, type PlannerTab } from '@lyftr/shared'
+import { PLANNER_TABS, dayToLocalDate, groupShoppingList, weekOf,todayStr, nutritionSummary, quantityText, useMealPlan, type PlannerTab } from '@lyftr/shared'
 import { Alert, AppText, Button, Card, EmptyState, IconButton, PageHeader, Screen } from '../../../src/components/ui'
 import { useTheme } from '../../../src/theme/useTheme'
 import { client } from '../../../src/lib/lyftr'
 import { PlannerChoices } from '../../../src/components/nutrition/PlannerChoices'
 import { PlannerKitchen } from '../../../src/components/nutrition/PlannerKitchen'
+import { WeekGrid,Suggestions } from '../../../src/components/nutrition/PlannerFeatures'
 import { PlannerHousehold } from '../../../src/components/nutrition/PlannerHousehold'
 import { PlannerMealForm } from '../../../src/components/nutrition/PlannerMealForm'
 
@@ -51,16 +52,18 @@ export default function MealPlan() {
           <AppText variant="subheading" className="flex-1 text-center">
             {format(start, 'MMM d')} – {format(addDays(start, 6), 'MMM d, yyyy')}
           </AppText>
+          {monday!==weekOf(todayStr())&&<Button title="Today" variant="ghost" disabled={busy} onPress={state.today}/>}
           <IconButton label="Next week" icon={ChevronRight} size="md" disabled={busy} onPress={() => move(1)} />
         </View>
         <PlannerChoices tabs options={PLANNER_TABS} value={section} onChange={switchSection} disabled={busy} />
         {error ? <Alert variant="error">{error}</Alert> : null}
         {!record && !error && <AppText>Loading plan…</AppText>}
-        {home && section === 'Kitchen' && <PlannerKitchen key={home.owner_id} owner={home.owner_id} />}
+        {home && (section === 'Kitchen'||section==='Recipes') && <PlannerKitchen recipesOnly={section==='Recipes'} key={home.owner_id} owner={home.owner_id} />}
         {home && section === 'Household' && <PlannerHousehold state={state} />}
         {record && section === 'Menu' && (
           <>
             {plan?.notes ? <AppText>{plan.notes}</AppText> : null}
+            {plan&&<WeekGrid key={"grid-"+monday+record.revision} state={state} days={days}/>}
             <PlannerMealForm key={monday + record.revision} state={state} days={days} />
             {!plan && (
               <EmptyState compact icon={Utensils} title="No meals planned this week"
@@ -95,6 +98,7 @@ export default function MealPlan() {
             })}
           </>
         )}
+        {home && plan && plan.meals.length>0 && (section==='Shopping'||section==='Prep')&&<Suggestions owner={home.owner_id} plan={plan} prep={section==='Prep'}/>}
         {record && section === 'Shopping' && (
           <>
             {!plan?.shopping.length && <EmptyState compact icon={ShoppingBasket} title="No shopping planned this week" />}

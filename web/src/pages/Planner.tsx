@@ -6,7 +6,7 @@ import {
   PLANNER_TABS,
   dayToLocalDate,
   groupShoppingList,
-  todayStr,
+  todayStr, weekOf,
   useMealPlan,
   type Credential,
   type Pantry,
@@ -14,12 +14,12 @@ import {
   nutritionSummary,
   quantityText,
   recipeYield,
-  stockAmount,
   unitSizeText,
   type PlannedMeal,
   type PlannerTab,
 } from '@lyftr/shared'
 import { planningAPI as api, foodAPI } from '../services/api'
+import {WeekGrid, KitchenLedger,Suggestions} from './PlannerFeatures'
 import PageHeader from '../components/ui/PageHeader'
 
 type PlannerState = ReturnType<typeof useMealPlan>
@@ -56,6 +56,7 @@ export default function Planner() {
           <ChevronRight />
         </button>
       </div>
+      {monday!==weekOf(todayStr())&&<button className="btn-secondary btn-sm" disabled={busy} onClick={state.today}>Today</button>}
       <nav className="flex gap-1 flex-wrap" aria-label="Meal planner sections">
         {PLANNER_TABS.map((t) => (
           <button
@@ -78,6 +79,7 @@ export default function Planner() {
       {record && tab === 'Menu' && (
         <>
           {plan?.notes && <p className="text-sm text-tx-secondary whitespace-pre-line">{plan.notes}</p>}
+          {plan&&<WeekGrid key={"grid-"+monday+record.revision} state={state} days={days}/>}
           <MealForm key={monday + record.revision} state={state} days={days} />
           {!plan && (
             <p className="card p-5 text-sm text-tx-secondary">
@@ -123,6 +125,7 @@ export default function Planner() {
             ))}
         </>
       )}
+      {state.home && plan && plan.meals.length>0 && (tab==='Shopping'||tab==='Prep')&&<Suggestions owner={state.home.owner_id} plan={plan} prep={tab==='Prep'}/>}
       {record && tab === 'Shopping' && (
         <>
           {!plan?.shopping.length && (
@@ -179,7 +182,7 @@ export default function Planner() {
           ))}
         </section>
       )}
-      {state.home && tab === 'Kitchen' && <Kitchen owner={state.home.owner_id} />}
+      {state.home && (tab === 'Kitchen'||tab==='Recipes') && <Kitchen key={state.home.owner_id} owner={state.home.owner_id} recipesOnly={tab==='Recipes'} />}
       {state.home && tab === 'Household' && <Sharing state={state} />}
     </div>
   )
@@ -209,8 +212,8 @@ function MealForm({ state, days }: { state: PlannerState; days: string[] }) {
               .split(',')
               .map((s) => s.trim()),
           }
-          if (recipe) m.recipe_key = recipe.key
-          if (value('calories'))
+          if (recipe&&m.source!=="skip") m.recipe_key = recipe.key
+          if (value('calories')&&m.source!=='skip')
             m.nutrition = {
               calories: Number(value('calories')),
               protein: Number(value('protein')),
@@ -274,7 +277,7 @@ function MealForm({ state, days }: { state: PlannerState; days: string[] }) {
         <label className="label">
           Source
           <select name="source" className="input">
-            {['cook', 'leftovers', 'freezer', 'assembly', 'out', 'provided'].map((v) => (
+            {['cook', 'leftovers', 'freezer', 'assembly', 'out', 'provided', 'skip'].map((v) => (
               <option key={v}>{v}</option>
             ))}
           </select>
@@ -316,24 +319,19 @@ function PortionFields({ recipe }: { recipe?: Pantry['recipe'] }) {
   )
 }
 
-function Kitchen({ owner }: { owner: number }) {
-  const { items, failed, catalogFailed, products } = usePlannerKitchen(api, owner)
+function Kitchen({ owner,recipesOnly }: { owner: number;recipesOnly:boolean }) {
+  const { items, failed, catalogFailed, refresh } = usePlannerKitchen(api, owner)
   if (!items) return <p>{failed ? 'Could not load kitchen records. Reload the plan.' : 'Loading kitchen…'}</p>
+  if(recipesOnly)return (
+      <section className="card p-4 space-y-2">
+        <h2 className="font-bold">Recipes</h2>
+        {!items.recipe.length && <p>No recipes saved yet.</p>}
+        {items.recipe.map((recipe) => <KitchenRecipe key={recipe.key} recipe={recipe} />)}
+      </section>
+  )
   return (
     <>
-      <section className="card p-4 space-y-2">
-        <h2 className="font-bold">Inventory</h2>
-        {items.stock.length === 0 && <p>No balances reported yet.</p>}
-        {items.stock.map((s, i) => (
-          <p key={i}>
-            {s.name} · {stockAmount(s)}
-            <span className="text-sm text-tx-secondary block">
-              {s.location} · {s.as_of} {s.notes}
-              {s.product_key && <> · Product · {products.get(s.product_key) ?? s.product_key}</>}
-            </span>
-          </p>
-        ))}
-      </section>
+      <KitchenLedger owner={owner} items={items} refresh={refresh}/>
       <section className="card p-4 space-y-2">
         <h2 className="font-bold">Grocery products</h2>
         {catalogFailed ? <p>Product catalog unavailable.</p> :
@@ -348,20 +346,14 @@ function Kitchen({ owner }: { owner: number }) {
           </div>
         ))}
       </section>
-      <section className="card p-4 space-y-2">
-        <h2 className="font-bold">Recipes</h2>
-        {!items.recipe.length && <p>No recipes saved yet.</p>}
-        {items.recipe.map((recipe) => <KitchenRecipe key={recipe.key} recipe={recipe} />)}
-      </section>
-      <section className="card p-4 space-y-2">
-        <h2 className="font-bold">Cooking history</h2>
-        {!items.cooking.length && <p>No batches logged yet.</p>}
+      {items.cooking.length>0&&<section className="card p-4 space-y-2">
+        <h2 className="font-bold">Earlier cooking logs</h2>
         {items.cooking.map((h, i) => (
           <p key={i}>
             {h.day} · {h.dish} · {h.servings} servings · {h.cook} {h.notes}
           </p>
         ))}
-      </section>
+      </section>}
     </>
   )
 }

@@ -20,6 +20,9 @@ type Household struct {
 }
 
 type MealRecord struct {
+	Actor          string                  `json:"actor,omitempty"`
+	ReversedBy     string                  `json:"reversed_by,omitempty"`
+	Movements      []Movement              `json:"movements,omitempty"`
 	StandardAmount *models.Amount          `json:"standard_amount,omitempty"`
 	PerServing     *models.Portion         `json:"nutrition_per_serving,omitempty"`
 	MealNutrition  map[int]*models.Portion `json:"meal_nutrition,omitempty"`
@@ -113,6 +116,9 @@ func scanMeal(row interface{ Scan(...any) error }) (MealRecord, error) {
 }
 
 func (s *MealStore) Get(owner int64, kind, key string) (MealRecord, error) {
+	if kind == "event" || kind == "note" {
+		return s.kitchenGet(owner, kind, key)
+	}
 	if kind == "product" {
 		return scanMeal(s.db.QueryRow("SELECT key,body,revision,updated_at FROM meal_products WHERE owner_id=? AND key=?", owner, key))
 	}
@@ -128,8 +134,19 @@ func (s *MealStore) Get(owner int64, kind, key string) (MealRecord, error) {
 }
 
 func (s *MealStore) Save(owner int64, kind, key string, body json.RawMessage, expected int64) (MealRecord, error) {
+	return s.SaveAs(owner, kind, key, body, expected, "member")
+}
+func (s *MealStore) SaveAs(owner int64, kind, key string, body json.RawMessage, expected int64, actor string) (MealRecord, error) {
 	return inTx(s.db, func(tx *sql.Tx) (MealRecord, error) {
 		c := catalog(tx, owner)
+		switch kind {
+		case "event":
+			return c.post(key, body, expected, actor)
+		case "note":
+			return c.note(key, body, expected)
+		case "stock":
+			return c.count(key, body, expected, actor)
+		}
 		if kind == "product" {
 			return c.saveProduct(key, body, expected)
 		}
@@ -152,9 +169,16 @@ func (s *MealStore) Save(owner int64, kind, key string, body json.RawMessage, ex
 
 func (s *MealStore) List(owner int64, kind, query string, limit, offset int) ([]MealRecord, error) {
 	return inTx(s.db, func(tx *sql.Tx) ([]MealRecord, error) {
+		if kind == "event" || kind == "note" {
+			return catalog(tx, owner).kitchenList(kind, query, "", limit, offset)
+		}
 		var rows *sql.Rows
 		var err error
-		if kind == "product" {
+		if kind == "available" {
+			kind = "stock"
+			rows, err = tx.Query(`SELECT key,body,revision,updated_at FROM meal_records
+   WHERE owner_id=? AND kind='stock' AND json_extract(body,'$.quantity')>0 AND instr(lower(body),lower(?))>0 ORDER BY key LIMIT ? OFFSET ?`, owner, query, limit, offset)
+		} else if kind == "product" {
 			rows, err = tx.Query(`SELECT key,body,revision,updated_at FROM meal_products
              WHERE owner_id=? AND (instr(lower(name),lower(?))>0 OR instr(key,lower(?))>0)
              ORDER BY name COLLATE NOCASE,key LIMIT ? OFFSET ?`, owner, query, query, limit, offset)

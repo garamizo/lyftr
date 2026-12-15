@@ -43,4 +43,5 @@ export * from './stores/workoutSession'
 export * from './brand/barbell'
 
 export * from './planning'
+export * from './kitchen'
 export * from './hooks/useMealPlan'

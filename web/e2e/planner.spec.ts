@@ -59,3 +59,51 @@ test(
     }
   },
 )
+
+test('receipt batches, notes, adjustments and whole-event undo', { tag: '@mobile' }, async ({ page }) => {
+  const headers = await register(page, 'kitchen')
+  const home = (await (await page.request.get('/api/v1/planning', { headers })).json()).data
+  const endpoint = '/api/v1/planning/' + home.owner_id
+  const event = {
+    type: 'grocery',
+    day: '2026-12-14',
+    title: 'Market',
+    currency: 'USD',
+    total_cents: 780,
+    items: [
+      {
+        lot: 'delivery',
+        name: 'Pork loin',
+        section: 'Meat',
+        quantity: 1,
+        unit: 'lb',
+        location: 'freezer',
+        price_cents: 780,
+      },
+    ],
+  }
+  const receipt = await page.request.put(endpoint + '/event/grocery', {
+    headers,
+    data: { body: event, expected_revision: 0 },
+  })
+  expect(receipt.ok()).toBe(true)
+  await page.getByRole('button', { name: 'Kitchen', exact: true }).click()
+  await expect(page.getByText('Available now')).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Pork loin' }).click()
+  await page.getByRole('button', { name: /History & adjust/ }).click()
+  await page.getByLabel('Note for Pork loin').fill('Keep frozen')
+  await page.getByRole('button', { name: 'Add note' }).click()
+  await expect(page.getByText('Keep frozen')).toBeVisible()
+  await page.getByLabel(/Add or remove/).fill('-0.5')
+  await page.getByLabel('Reason').fill('Family dinner')
+  await page.getByRole('button', { name: 'Adjust', exact: true }).click()
+  await expect(page.getByText('Family dinner', { exact: true })).toBeVisible()
+  await expect(page.locator('summary').filter({ hasText: '0.5 lb' })).toBeVisible()
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click()
+  await expect(page.locator('summary').filter({ hasText: '1 lb' })).toBeVisible()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(page.getByText('No balances reported yet.')).toBeVisible()
+  await expect(page.getByText('Keep frozen')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

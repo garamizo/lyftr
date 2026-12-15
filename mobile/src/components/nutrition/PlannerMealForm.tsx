@@ -6,7 +6,7 @@ import { AppText, Button, Card, Field, Toggle } from '../ui'
 import { PlannerChoices } from './PlannerChoices'
 
 const slots = ['breakfast', 'lunch', 'dinner'] as const
-const sources = ['cook', 'leftovers', 'freezer', 'assembly', 'out', 'provided'] as const
+const sources = ['cook', 'leftovers', 'freezer', 'assembly', 'out', 'provided', 'skip'] as const
 const nutrients = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const
 const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -42,8 +42,8 @@ export function PlannerMealForm({ state, days }: Props) {
   async function submit() {
     if (invalid) return
     const meal: PlannedMeal = { day, slot, source, dish: dish.trim(), diners }
-    if (recipe) meal.recipe_key = recipe.key
-    if (include) {
+    if (recipe && source!=='skip') meal.recipe_key = recipe.key
+    if (include && source!=='skip') {
       const number = (key: typeof nutrients[number]) => Number(values[key].replace(',', '.'))
       meal.nutrition = {
         calories: number('calories'), protein: number('protein'), carbs: number('carbs'),

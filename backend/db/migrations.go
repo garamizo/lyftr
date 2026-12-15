@@ -986,6 +986,47 @@ CREATE TABLE IF NOT EXISTS meal_records (
   PRIMARY KEY(owner_id,kind,key)
 );
 
+CREATE INDEX IF NOT EXISTS available_stock ON meal_records(owner_id,key)
+ WHERE kind='stock' AND json_extract(body,'$.quantity')>0;
+-- The existing stock rows are the current balance projection, one per lot.
+CREATE TABLE IF NOT EXISTS kitchen_events (
+  id INTEGER PRIMARY KEY,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  body TEXT NOT NULL CHECK(json_valid(body)),
+  actor TEXT NOT NULL,
+  reversal_of TEXT,
+  review_key TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE(owner_id,key),
+  UNIQUE(owner_id,reversal_of)
+);
+CREATE INDEX IF NOT EXISTS kitchen_activity ON kitchen_events(owner_id,id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS kitchen_review ON kitchen_events(owner_id,review_key);
+CREATE TABLE IF NOT EXISTS inventory_movements (
+  owner_id INTEGER NOT NULL,
+  event_key TEXT NOT NULL,
+  lot TEXT NOT NULL,
+  delta REAL NOT NULL,
+  before_body TEXT,
+  after_body TEXT NOT NULL,
+  PRIMARY KEY(owner_id,event_key,lot),
+  FOREIGN KEY(owner_id,event_key) REFERENCES kitchen_events(owner_id,key) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS inventory_history ON inventory_movements(owner_id,lot,event_key);
+CREATE TABLE IF NOT EXISTS kitchen_notes (
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  body TEXT NOT NULL CHECK(json_valid(body)),
+  revision INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY(owner_id,key)
+);
+CREATE VIEW IF NOT EXISTS grocery_runs AS SELECT * FROM kitchen_events WHERE json_extract(body,'$.type')='grocery';
+CREATE VIEW IF NOT EXISTS cooking_sessions AS SELECT * FROM kitchen_events WHERE json_extract(body,'$.type')='cook';
+CREATE VIEW IF NOT EXISTS grocery_run_items AS SELECT e.owner_id,e.key AS run_key,i.value AS item FROM grocery_runs e,json_each(e.body,'$.items') i;
+CREATE VIEW IF NOT EXISTS cooking_ingredients AS SELECT e.owner_id,e.key AS session_key,i.value AS ingredient FROM cooking_sessions e,json_each(e.body,'$.items') i;
+
 -- Products share the household revision protocol. Keep a single canonical label
 -- and expose typed columns for quantity and nutrition queries.
 CREATE TABLE IF NOT EXISTS meal_products (

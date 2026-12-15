@@ -14,6 +14,8 @@ jest.mock('react-native-safe-area-context', () => ({
 const api = client.planningAPI
 const monday = weekOf(todayStr())
 beforeEach(() => {
+  jest.spyOn(api,'review').mockResolvedValue({notes:[],pending:[],expired:[],use_first:[]})
+  jest.spyOn(api,'events').mockResolvedValue({records:[],next_offset:null})
   jest.spyOn(api, 'household').mockResolvedValue({ owner_id: 7, is_owner: true, guests: 0 })
   jest.spyOn(api, 'week').mockResolvedValue({ body: null, revision: 0 })
   jest.spyOn(api, 'save').mockImplementation(async (_, body, revision) => ({ body, revision: revision + 1 }))
@@ -42,6 +44,7 @@ it('keeps shopping, prep, kitchen and household available before a week exists',
 })
 
 it('shows only the selected desktop planner section for a saved week', async () => {
+  jest.spyOn(api,'list').mockResolvedValue([])
   jest.mocked(api.week).mockResolvedValue({
     revision: 4,
     body: {
@@ -54,7 +57,7 @@ it('shows only the selected desktop planner section for a saved week', async () 
   render(<MealPlan />)
   await screen.findByText('Soup')
   expect(screen.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel))
-    .toEqual(['Menu', 'Shopping', 'Prep', 'Kitchen', 'Household'])
+    .toEqual(['Menu', 'Shopping', 'Prep', 'Kitchen', 'Recipes', 'Household'])
   expect(screen.getByRole('tab', { selected: true, name: 'Menu' })).toBeTruthy()
   expect(screen.queryByText('Shopping list')).toBeNull()
   expect(screen.queryByText('Prep schedule')).toBeNull()
@@ -155,7 +158,9 @@ it('shows product-specific sizes and the measured balance in Kitchen', async () 
   render(<MealPlan />)
   await screen.findByText('No meals planned this week')
   fireEvent.press(screen.getByRole('tab', { name: 'Kitchen' }))
-  expect(await screen.findByText('2 cans (800 g) · pantry')).toBeTruthy()
+  expect(await screen.findByText('2 cans (800 g)')).toBeTruthy()
+  fireEvent.press(screen.getByText('Beans'))
+  expect(screen.getByText('2 cans (800 g) · pantry')).toBeTruthy()
   expect(screen.getByText('1 can = 400 g')).toBeTruthy()
   expect(screen.getByText('1 large can = 800 g')).toBeTruthy()
 })
@@ -169,7 +174,7 @@ it('expands directions and ingredients with the measured yield and optional phot
   }]).mockResolvedValue([])
   render(<MealPlan />)
   await screen.findByText('No meals planned this week')
-  fireEvent.press(screen.getByRole('tab', { name: 'Kitchen' }))
+  fireEvent.press(screen.getByRole('tab', { name: 'Recipes' }))
   const toggle = await screen.findByRole('button', { name: /Simple rice/ })
   expect(screen.getByText('4 servings · 650 g total · 162.5 g per serving')).toBeTruthy()
   expect(screen.queryByText('Directions')).toBeNull()
